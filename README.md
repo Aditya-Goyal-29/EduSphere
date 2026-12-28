@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # EduSphere — Learn. Apply. Grow.
 
 A React + Vite frontend prototype for an education platform focused on turning learning into practical capability.
@@ -37,3 +38,7 @@ This is the first frontend prototype. It does not yet have real user accounts, a
 4. AI tutor with safe, age-appropriate learning assistance
 5. Project submissions and evidence-based skill portfolio
 6. Offline notes/PWA support, multilingual content, testing and deployment
+=======
+# EduSphere
+EduSphere is a educational website
+>>>>>>> 124c4bef87798f2e006e2f85fe42bd72c5cff9af
