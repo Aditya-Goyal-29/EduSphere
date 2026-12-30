@@ -1,44 +1,41 @@
-<<<<<<< HEAD
 # EduSphere — Learn. Apply. Grow.
 
-A React + Vite frontend prototype for an education platform focused on turning learning into practical capability.
+An AI-powered educational and personalized learning platform built with **React**, **Vite**, and **Supabase**.
 
-## What is included
-- Professional responsive dashboard
-- Learning-path/course discovery and search
-- Skill assessment modal (demo interactions)
-- Real-world challenge cards
-- Course enrollment state for the current browser session
-- English/Hindi language toggle placeholder
-- Mobile navigation
-- Responsive layouts
+Central learning journey: **Assess → Learn → Practice → Build → Demonstrate**.
 
-## Run it on your computer
+## Milestones Implemented
+- **Milestone 1 — Frontend Foundation & Interactive Dashboard:** Responsive sidebar dashboard, Overview, Explore Learning, Skill Assessment, Real-World Challenges, My Progress, Community, Settings, `⌘ K` / `Ctrl + K` live search, working `EN`/`HI` toggle, and clean single topbar logout control.
+- **Milestone 2 — Authentication & Profile Management:** Centralized `AuthContext`, `authService`, and `profileService` with sign up (confirm password + optional education level), login, logout, email verification & resend, forgot/reset password, change password, and `public.profiles` sync (`002_milestone2_profiles.sql`).
+- **Milestone 3 — Supabase Database Integration:** Full PostgreSQL schema + RLS + seed data in `supabase/migrations/003_full_schema.sql` (`courses`, `modules`, `lessons`, `enrollments`, `lesson_progress`, `assessment_attempts`, `projects`, `project_submissions`, `chat_history`, `user_skills`, `achievements`), wired via `src/services/learningService.js` with automatic `localStorage` fallback.
+- **Milestone 4 — Learning Management System:** Interactive lesson viewer, quick-check quizzes, progress bars, **save note offline**, and **download lesson notes (`.md`)**.
+- **Milestone 5 — Smart Learning Engine:** Goal/interest/level/pace assessment scoring and ranked course recommendations saved to Supabase `assessment_attempts`.
+- **Milestone 6 — EduSphere AI Tutor:** Modern chat UI (`src/components/AITutorView.jsx`) supporting English, Hindi, and Hinglish, connected to secure server-side Edge Function `supabase/functions/ai-tutor/index.ts` (never exposes AI API keys in frontend; includes clearly labeled *Offline Study Helper* fallback when the Edge Function isn't deployed).
+- **Milestone 7 — Project Lab & Skill-to-Career Bridge:** Real-world challenge checklists, hints, evidence notes/links, skill badges, dynamic career direction matching, and copyable portfolio summary.
+- **Milestone 8 — Low-Internet / PWA & Deployment Readiness:** Web app manifest (`public/manifest.json`), offline lesson note markers, and Vercel SPA config (`vercel.json`).
 
-1. Install Node.js (LTS) from https://nodejs.org/
-2. Extract this folder.
-3. Open the `edusphere` folder in VS Code.
-4. Open Terminal → New Terminal.
-5. Run:
-
-   ```bash
-   npm install
-   npm run dev
+## Supabase Setup
+1. Open **Supabase Dashboard → SQL Editor → New query** and run:
+   - `supabase/migrations/002_milestone2_profiles.sql`
+   - `supabase/migrations/003_full_schema.sql`
+2. Configure **Authentication → URL Configuration**:
+   - Site URL: `http://localhost:5173`
+   - Redirect URLs: `http://localhost:5173/**`
+3. *(Optional, to enable live Gemini AI responses in AI Tutor)*:
+   ```powershell
+   supabase functions deploy ai-tutor
+   supabase secrets set GEMINI_API_KEY=your_gemini_api_key
    ```
 
-6. Open the local URL printed in the terminal (usually http://localhost:5173).
+## Run Locally
+```powershell
+cd edusphere
+npm install
+npm run dev
+```
 
-## Important
-This is the first frontend prototype. It does not yet have real user accounts, a database, AI integration, persistent progress, downloadable offline content, or a production quiz engine. The buttons that mention future functionality are clearly demo placeholders. Those will be added in later milestones.
-
-## Planned next milestones
-1. React component cleanup and accessibility polish
-2. Supabase authentication and PostgreSQL data model
-3. Courses, lessons, quizzes, and persistent progress
-4. AI tutor with safe, age-appropriate learning assistance
-5. Project submissions and evidence-based skill portfolio
-6. Offline notes/PWA support, multilingual content, testing and deployment
-=======
-# EduSphere
-EduSphere is a educational website
->>>>>>> 124c4bef87798f2e006e2f85fe42bd72c5cff9af
+## Build & Deploy (Vercel)
+```powershell
+npm run build
+```
+Push to GitHub and import the `edusphere` folder in Vercel with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set as environment variables. Never commit `.env.local`.

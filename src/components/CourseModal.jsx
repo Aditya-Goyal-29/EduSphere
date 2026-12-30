@@ -4,17 +4,23 @@ import {
   ArrowRight,
   Award,
   BookOpen,
+  Bot,
   Check,
   CheckCircle2,
   Circle,
   Clock3,
+  Download,
   Sparkles,
+  WifiOff,
   X
 } from 'lucide-react';
 
 export default function CourseModal({
   course,
   completedLessons,
+  offlineNotes = [],
+  onToggleOfflineNote,
+  onAskAITutor,
   onToggleLesson,
   onClose,
   onNotify
@@ -30,6 +36,7 @@ export default function CourseModal({
 
   const lesson = course.lessons[lessonIndex];
   const isDone = completedLessons.includes(lesson.id);
+  const isSavedOffline = offlineNotes.includes(lesson.id);
   const doneCount = course.lessons.filter(l =>
     completedLessons.includes(l.id)
   ).length;
@@ -55,6 +62,33 @@ export default function CourseModal({
     if (!isDone && lessonIndex < course.lessons.length - 1) {
       onNotify?.(`Lesson completed! +${course.xpPerLesson} XP earned.`);
     }
+  };
+
+  const handleDownloadNotes = () => {
+    const markdown = [
+      `# ${course.title}`,
+      `## Lesson ${lessonIndex + 1}: ${lesson.title}`,
+      `Duration: ${lesson.duration}`,
+      '',
+      '### Summary',
+      lesson.summary,
+      '',
+      '### Key Takeaways',
+      ...lesson.takeaways.map(t => `- ${t}`),
+      '',
+      '### Quick Check',
+      `Q: ${lesson.quiz.question}`,
+      ...lesson.quiz.options.map((opt, idx) => `${idx + 1}. ${opt}`)
+    ].join('\n');
+
+    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${lesson.id}-notes.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    onNotify?.('Lesson notes downloaded (.md).');
   };
 
   const Icon = course.icon;
@@ -100,6 +134,7 @@ export default function CourseModal({
           <aside className="lesson-list" aria-label="Course lessons">
             {course.lessons.map((item, idx) => {
               const completed = completedLessons.includes(item.id);
+              const saved = offlineNotes.includes(item.id);
               return (
                 <button
                   key={item.id}
@@ -113,7 +148,10 @@ export default function CourseModal({
                     <strong>
                       {idx + 1}. {item.title}
                     </strong>
-                    <small>{item.duration}</small>
+                    <small>
+                      {item.duration}
+                      {saved ? ' · Saved offline' : ''}
+                    </small>
                   </span>
                 </button>
               );
@@ -138,10 +176,44 @@ export default function CourseModal({
                 <Clock3 size={13} /> {lesson.duration}
               </span>
               <span className="xp-chip">+{course.xpPerLesson} XP</span>
+              {isSavedOffline && (
+                <span className="offline-saved-chip">
+                  <WifiOff size={12} /> Available offline
+                </span>
+              )}
             </div>
 
             <h3>{lesson.title}</h3>
             <p className="lesson-summary">{lesson.summary}</p>
+
+            <div className="lesson-tools-row">
+              {onToggleOfflineNote && (
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => onToggleOfflineNote(lesson.id)}
+                >
+                  <WifiOff size={14} />
+                  {isSavedOffline ? 'Saved offline' : 'Save note offline'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={handleDownloadNotes}
+              >
+                <Download size={14} /> Download notes
+              </button>
+              {onAskAITutor && (
+                <button
+                  type="button"
+                  className="secondary-btn tutor-shortcut-btn"
+                  onClick={() => onAskAITutor(course, lesson)}
+                >
+                  <Bot size={14} /> Ask AI Tutor
+                </button>
+              )}
+            </div>
 
             <div className="takeaways-box">
               <h4>Key takeaways</h4>

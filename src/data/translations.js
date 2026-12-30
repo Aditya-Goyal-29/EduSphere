@@ -9,6 +9,7 @@ export const translations = {
       'Skill assessment': 'Skill assessment',
       'Real-world challenges': 'Real-world challenges',
       'My progress': 'My progress',
+      'AI Tutor': 'AI Tutor',
       Community: 'Community',
       Settings: 'Settings'
     },
@@ -75,6 +76,7 @@ export const translations = {
       'Skill assessment': 'स्किल मूल्यांकन',
       'Real-world challenges': 'वास्तविक चुनौतियाँ',
       'My progress': 'मेरी प्रगति',
+      'AI Tutor': 'AI ट्यूटर',
       Community: 'कम्युनिटी',
       Settings: 'सेटिंग्स'
     },

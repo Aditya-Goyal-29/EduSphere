@@ -1,8 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { supabase } from './lib/supabaseClient';
+import { useAuth } from './context/AuthContext';
 import Auth from './components/Auth';
 import CourseModal from './components/CourseModal';
 import ChallengeModal from './components/ChallengeModal';
+import AITutorView from './components/AITutorView';
+import {
+  fetchLearningProgressFromDb,
+  syncAssessmentAttemptToDb,
+  syncChatMessageToDb,
+  syncEnrollmentToDb,
+  syncLessonProgressToDb,
+  syncProjectSubmissionToDb
+} from './services/learningService';
 import {
   AssessmentView,
   ChallengesView,
@@ -25,6 +34,7 @@ import {
   ArrowUpRight,
   Award,
   BookOpen,
+  Bot,
   BrainCircuit,
   Check,
   CheckCircle2,
@@ -61,6 +71,8 @@ const defaultWorkspaceState = {
   reminders: true,
   activeDates: [],
   posts: initialCommunityPosts,
+  offlineNotes: [],
+  chatMessages: [],
   customName: ''
 };
 
@@ -88,9 +100,19 @@ function todayIso() {
 }
 
 function App() {
+  const {
+    user,
+    profile,
+    profileSynced,
+    needsProfileMigration,
+    authLoading,
+    passwordRecovery,
+    clearPasswordRecovery,
+    updateProfile,
+    signOut
+  } = useAuth();
+
   const [active, setActive] = useState('Overview');
-  const [user, setUser] = useState(null);
-  const [authLoading, setAuthLoading] = useState(true);
   const [loggingOut, setLoggingOut] = useState(false);
 
   const [workspace, setWorkspace] = useState(defaultWorkspaceState);
@@ -102,6 +124,7 @@ function App() {
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [tutorContext, setTutorContext] = useState(null);
   const [toast, setToast] = useState('');
 
   const [answers, setAnswers] = useState({
@@ -122,7 +145,6 @@ function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(''), 3200);
   };
 
-  // Cleanup toast timer
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) {
@@ -131,40 +153,19 @@ function App() {
     };
   }, []);
 
-  // Supabase auth session listener
+  // Sync preferred language from Supabase profile when loaded
   useEffect(() => {
-    let mounted = true;
-
-    const {
-      data: { subscription }
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (mounted) {
-        setUser(session?.user ?? null);
-        setAuthLoading(false);
-      }
-    });
-
-    supabase.auth
-      .getSession()
-      .then(({ data, error }) => {
-        if (!mounted) return;
-        if (error) console.error('Session error:', error.message);
-        setUser(data?.session?.user ?? null);
-        setAuthLoading(false);
-      })
-      .catch((error) => {
-        console.error('Unable to retrieve session:', error);
-        if (mounted) {
-          setUser(null);
-          setAuthLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-      subscription.unsubscribe();
-    };
-  }, []);
+    if (
+      profile?.preferred_language &&
+      (profile.preferred_language === 'EN' || profile.preferred_language === 'HI')
+    ) {
+      setWorkspace((prev) =>
+        prev.language === profile.preferred_language
+          ? prev
+          : { ...prev, language: profile.preferred_language }
+      );
+    }
+  }, [profile?.preferred_language]);
 
   // Load persisted workspace when user logs in
   useEffect(() => {
@@ -182,6 +183,25 @@ function App() {
         interest: loaded.assessment.interest || 'Coding & Python'
       });
     }
+
+    // Hydrate from Supabase PostgreSQL if migration 003_full_schema.sql has been run
+    fetchLearningProgressFromDb(user.id).then((db) => {
+      if (!db.synced) return;
+      setWorkspace((prev) => ({
+        ...prev,
+        enrolledIds:
+          db.enrolledIds.length > 0 ? db.enrolledIds : prev.enrolledIds,
+        completedLessons:
+          db.completedLessons.length > 0
+            ? Array.from(new Set([...prev.completedLessons, ...db.completedLessons]))
+            : prev.completedLessons,
+        challengeProgress: {
+          ...prev.challengeProgress,
+          ...db.challengeProgress
+        },
+        assessment: db.assessment || prev.assessment
+      }));
+    });
   }, [user?.id]);
 
   // Persist workspace changes
@@ -229,17 +249,11 @@ function App() {
     setLoggingOut(true);
     setProfileMenuOpen(false);
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) {
-        console.error('Logout error:', error.message);
-        notify('Unable to log out. Please try again.');
-        return;
-      }
-      setUser(null);
+      await signOut();
       setActive('Overview');
     } catch (error) {
       console.error('Logout failed:', error);
-      notify('Something went wrong. Please try again.');
+      notify(error?.message || 'Unable to log out. Please try again.');
     } finally {
       setLoggingOut(false);
     }
@@ -248,10 +262,16 @@ function App() {
   const t = translations[workspace.language] || translations.EN;
 
   const displayName =
+    profile?.full_name ||
     workspace.customName ||
     user?.user_metadata?.full_name ||
     user?.email?.split('@')[0] ||
     'Student';
+
+  const educationLevel =
+    profile?.education_level ||
+    user?.user_metadata?.education_level ||
+    '';
 
   const initials = displayName
     .split(' ')
@@ -337,10 +357,45 @@ function App() {
         ? prev.enrolledIds
         : [...prev.enrolledIds, course.id]
     }));
+    syncEnrollmentToDb(user?.id, course.id);
     setActiveCourse(course);
   };
 
+  const handleToggleOfflineNote = (lessonId) => {
+    updateWorkspace((prev) => {
+      const exists = (prev.offlineNotes || []).includes(lessonId);
+      const next = exists
+        ? prev.offlineNotes.filter((id) => id !== lessonId)
+        : [...(prev.offlineNotes || []), lessonId];
+      notify(exists ? 'Removed from offline notes.' : 'Lesson note saved for offline reading.');
+      return { ...prev, offlineNotes: next };
+    });
+  };
+
+  const handleAskAITutorFromLesson = (course, lesson) => {
+    setTutorContext({
+      courseTitle: course.title,
+      lessonTitle: lesson.title
+    });
+    setActiveCourse(null);
+    chooseNav('AI Tutor');
+  };
+
+  const handleTutorMessage = (msg) => {
+    updateWorkspace((prev) => ({
+      ...prev,
+      chatMessages: [...(prev.chatMessages || []), msg]
+    }));
+    syncChatMessageToDb(user?.id, msg.role, msg.text);
+  };
+
+  const handleClearChat = () => {
+    updateWorkspace({ chatMessages: [] });
+    notify('AI Tutor conversation cleared.');
+  };
+
   const handleToggleLesson = (course, lessonId, shouldComplete) => {
+    syncLessonProgressToDb(user?.id, course.id, lessonId, shouldComplete);
     updateWorkspace((prev) => {
       const exists = prev.completedLessons.includes(lessonId);
       const nextLessons = shouldComplete
@@ -372,6 +427,7 @@ function App() {
   };
 
   const handleSaveChallengeProgress = (challengeId, nextState) => {
+    syncProjectSubmissionToDb(user?.id, challengeId, nextState);
     updateWorkspace((prev) => ({
       ...prev,
       challengeProgress: {
@@ -384,6 +440,11 @@ function App() {
   const handleCompleteChallenge = (challenge, submission) => {
     const alreadyDone =
       workspace.challengeProgress[challenge.id]?.status === 'completed';
+
+    syncProjectSubmissionToDb(user?.id, challenge.id, {
+      ...submission,
+      status: 'completed'
+    });
 
     updateWorkspace((prev) => ({
       ...prev,
@@ -421,21 +482,25 @@ function App() {
       activeDates: markActiveToday(prev.activeDates)
     }));
 
+    syncAssessmentAttemptToDb(user?.id, savedAssessment);
     setAssessmentResult(savedAssessment);
     notify('Your personalized learning plan is ready!');
   };
 
-  const handleSaveProfile = async (newName) => {
-    updateWorkspace({ customName: newName });
+  const handleSaveProfile = async ({ fullName, educationLevel: nextEdu }) => {
+    updateWorkspace({ customName: fullName });
     try {
-      const { error } = await supabase.auth.updateUser({
-        data: { full_name: newName }
+      const res = await updateProfile({
+        full_name: fullName,
+        education_level: nextEdu
       });
-      if (error) {
-        notify('Display name updated locally (account sync unavailable).');
-        return;
+      if (res.needsMigration) {
+        notify('Name saved to Supabase! Run 002_milestone2_profiles.sql to also save education level.');
+      } else if (res.synced) {
+        notify('Profile saved to your Supabase account.');
+      } else {
+        notify('Display name updated locally (database sync unavailable).');
       }
-      notify('Profile updated successfully.');
     } catch {
       notify('Display name updated locally.');
     }
@@ -545,7 +610,8 @@ function App() {
     { name: 'Explore learning', icon: Compass },
     { name: 'Skill assessment', icon: Target },
     { name: 'Real-world challenges', icon: Zap },
-    { name: 'My progress', icon: Activity }
+    { name: 'My progress', icon: Activity },
+    { name: 'AI Tutor', icon: Bot }
   ];
 
   // Loading screen
@@ -560,9 +626,17 @@ function App() {
     );
   }
 
-  // Auth screen
-  if (!user) {
-    return <Auth />;
+  // Show Auth screen when signed out OR handling a password recovery link
+  if (!user || passwordRecovery) {
+    return (
+      <Auth
+        initialMode={passwordRecovery ? 'reset' : 'login'}
+        onRecoveryComplete={() => {
+          clearPasswordRecovery();
+          notify('Password updated! Welcome back to EduSphere.');
+        }}
+      />
+    );
   }
 
   const openAssessmentModal = () => {
@@ -570,9 +644,10 @@ function App() {
     setShowAssessment(true);
   };
 
-  const toggleLanguage = () => {
+  const toggleLanguage = async () => {
     const next = workspace.language === 'EN' ? 'HI' : 'EN';
     updateWorkspace({ language: next });
+    await updateProfile({ preferred_language: next });
     notify(next === 'HI' ? 'भाषा हिन्दी में बदली गई।' : 'Language switched to English.');
   };
 
@@ -1139,6 +1214,18 @@ function App() {
           />
         )}
 
+        {active === 'AI Tutor' && (
+          <AITutorView
+            messages={workspace.chatMessages || []}
+            onSendMessage={handleTutorMessage}
+            onClearChat={handleClearChat}
+            language={workspace.language}
+            level={workspace.assessment?.level || 'Beginner'}
+            initialContext={tutorContext}
+            onClearContext={() => setTutorContext(null)}
+          />
+        )}
+
         {active === 'Community' && (
           <CommunityView
             posts={workspace.posts}
@@ -1154,12 +1241,16 @@ function App() {
           <SettingsView
             user={user}
             displayName={displayName}
+            educationLevel={educationLevel}
+            profileSynced={profileSynced}
+            needsProfileMigration={needsProfileMigration}
             language={workspace.language}
             weeklyGoal={workspace.weeklyGoal}
             reminders={workspace.reminders}
             onSaveProfile={handleSaveProfile}
-            onChangeLanguage={(lang) => {
+            onChangeLanguage={async (lang) => {
               updateWorkspace({ language: lang });
+              await updateProfile({ preferred_language: lang });
               notify(lang === 'HI' ? 'भाषा हिन्दी में बदली गई।' : 'Language set to English.');
             }}
             onChangePreferences={(prefs) => {
@@ -1169,6 +1260,7 @@ function App() {
             onResetProgress={handleResetProgress}
             onLogout={handleLogout}
             loggingOut={loggingOut}
+            onNotify={notify}
           />
         )}
       </main>
@@ -1337,6 +1429,9 @@ function App() {
         <CourseModal
           course={activeCourse}
           completedLessons={workspace.completedLessons}
+          offlineNotes={workspace.offlineNotes || []}
+          onToggleOfflineNote={handleToggleOfflineNote}
+          onAskAITutor={handleAskAITutorFromLesson}
           onToggleLesson={handleToggleLesson}
           onClose={() => setActiveCourse(null)}
           onNotify={notify}

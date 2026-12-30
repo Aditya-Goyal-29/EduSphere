@@ -24,6 +24,7 @@ import {
   Zap
 } from 'lucide-react';
 import { getLevelInfo } from '../data/content';
+import { updateUserPassword } from '../services/authService';
 
 export function ExploreView({
   courses,
@@ -594,6 +595,86 @@ export function ProgressView({
           </div>
         )}
       </section>
+
+      <section className="panel-card" style={{ marginTop: 18 }}>
+        <div className="career-head">
+          <div>
+            <h3>Skill-to-Career Bridge</h3>
+            <p className="panel-muted">
+              Suggested learning directions based on your completed lessons and challenges (guidance only, not formal certification).
+            </p>
+          </div>
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={async () => {
+              const summary = [
+                'EduSphere Learner Portfolio',
+                `XP: ${xp} | Active Streak: ${streak} days | Skills Demonstrated: ${skillsCount}`,
+                `Lessons Completed: ${completedLessons.length}/${totalLessons}`,
+                `Challenges Completed: ${completedChallenges.map(c => c.title).join(', ') || 'None yet'}`
+              ].join('\n');
+              try {
+                await navigator.clipboard.writeText(summary);
+                alert('Portfolio summary copied to clipboard!');
+              } catch {
+                onExportProgress();
+              }
+            }}
+          >
+            Copy portfolio summary
+          </button>
+        </div>
+
+        <div className="career-grid">
+          {[
+            {
+              role: 'Python Developer',
+              courseId: 1,
+              nextSkill: 'Functions, OOP & SQL basics',
+              why: 'Hands-on logic and expense tracker practice match entry-level automation roles.'
+            },
+            {
+              role: 'AI / Data Explorer',
+              courseId: 2,
+              nextSkill: 'Data cleaning & evaluation metrics',
+              why: 'Prompting, responsible AI, and pattern thinking build a strong foundation.'
+            },
+            {
+              role: 'Frontend Web Developer',
+              courseId: 4,
+              nextSkill: 'React hooks, accessibility & deployment',
+              why: 'Shipping responsive apps turns concepts into shareable proof of work.'
+            },
+            {
+              role: 'Workplace Communicator',
+              courseId: 3,
+              nextSkill: 'Executive writing & stakeholder updates',
+              why: 'Clear structure amplifies every technical or non-technical skill you build.'
+            }
+          ].map(item => {
+            const matchedCourse = courses.find(c => c.id === item.courseId);
+            const done = matchedCourse
+              ? matchedCourse.lessons.filter(l => completedLessons.includes(l.id)).length
+              : 0;
+            const total = matchedCourse?.lessons.length || 1;
+            const pct = Math.round((done / total) * 100);
+            return (
+              <div className="career-card" key={item.role}>
+                <div className="career-card-top">
+                  <strong>{item.role}</strong>
+                  <span className="career-pct">{pct}% match</span>
+                </div>
+                <p>{item.why}</p>
+                <small>Next skill: <strong>{item.nextSkill}</strong></small>
+                <div className="progress-track" style={{ marginTop: 8 }}>
+                  <i style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
@@ -781,6 +862,9 @@ export function CommunityView({
 export function SettingsView({
   user,
   displayName,
+  educationLevel = '',
+  profileSynced = false,
+  needsProfileMigration = false,
   language,
   weeklyGoal,
   reminders,
@@ -789,17 +873,62 @@ export function SettingsView({
   onChangePreferences,
   onResetProgress,
   onLogout,
-  loggingOut
+  loggingOut,
+  onNotify
 }) {
   const [nameInput, setNameInput] = useState(displayName);
+  const [eduInput, setEduInput] = useState(educationLevel);
   const [saving, setSaving] = useState(false);
+
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [pwdSaving, setPwdSaving] = useState(false);
+  const [pwdError, setPwdError] = useState('');
+  const [pwdSuccess, setPwdSuccess] = useState('');
+
+  React.useEffect(() => {
+    setNameInput(displayName);
+  }, [displayName]);
+
+  React.useEffect(() => {
+    setEduInput(educationLevel);
+  }, [educationLevel]);
 
   const handleSave = async (e) => {
     e.preventDefault();
     if (!nameInput.trim()) return;
     setSaving(true);
-    await onSaveProfile(nameInput.trim());
+    await onSaveProfile({
+      fullName: nameInput.trim(),
+      educationLevel: eduInput
+    });
     setSaving(false);
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwdError('');
+    setPwdSuccess('');
+    if (newPassword.length < 6) {
+      setPwdError('Password must contain at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPwdError('Passwords do not match.');
+      return;
+    }
+    setPwdSaving(true);
+    try {
+      await updateUserPassword(newPassword);
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPwdSuccess('Password updated successfully.');
+      onNotify?.('Account password updated.');
+    } catch (err) {
+      setPwdError(err.message);
+    } finally {
+      setPwdSaving(false);
+    }
   };
 
   return (
@@ -812,14 +941,22 @@ export function SettingsView({
           </div>
           <h1>Settings</h1>
           <p className="welcome-copy">
-            Manage your profile name, learning language, weekly goals, and session.
+            Manage your student profile, security, learning language, weekly goals, and session.
           </p>
         </div>
+        <span className={`sync-badge ${profileSynced ? 'ok' : ''}`}>
+          <ShieldCheck size={14} />
+          {profileSynced
+            ? needsProfileMigration
+              ? 'Supabase linked (upgrade SQL available)'
+              : 'Synced with Supabase'
+            : 'Using auth metadata fallback'}
+        </span>
       </div>
 
       <div className="settings-grid">
         <form className="panel-card" onSubmit={handleSave}>
-          <h3>Profile</h3>
+          <h3>Student profile</h3>
           <div className="form-group">
             <label htmlFor="settings-name">Full name</label>
             <input
@@ -831,6 +968,22 @@ export function SettingsView({
             />
           </div>
           <div className="form-group">
+            <label htmlFor="settings-edu">Education level</label>
+            <select
+              id="settings-edu"
+              className="settings-select"
+              value={eduInput}
+              onChange={e => setEduInput(e.target.value)}
+            >
+              <option value="">Select your current stage</option>
+              <option value="School student">School student</option>
+              <option value="College / Undergraduate">College / Undergraduate</option>
+              <option value="Postgraduate">Postgraduate</option>
+              <option value="Self-learner / Beginner">Self-learner / Beginner</option>
+              <option value="Working professional">Working professional</option>
+            </select>
+          </div>
+          <div className="form-group">
             <label htmlFor="settings-email">Email address</label>
             <input id="settings-email" value={user.email || ''} disabled />
           </div>
@@ -838,6 +991,11 @@ export function SettingsView({
             <UserCheck size={16} />
             {saving ? 'Saving...' : 'Save profile'}
           </button>
+          {needsProfileMigration && (
+            <p className="privacy-note">
+              Run <code>supabase/migrations/002_milestone2_profiles.sql</code> in Supabase SQL Editor to store education level and language directly in <code>public.profiles</code>.
+            </p>
+          )}
         </form>
 
         <div className="panel-card">
@@ -889,7 +1047,40 @@ export function SettingsView({
           </label>
         </div>
 
-        <div className="panel-card settings-danger-card">
+        <form className="panel-card" onSubmit={handleChangePassword}>
+          <h3>Security & password</h3>
+          <div className="form-group">
+            <label htmlFor="settings-new-pwd">New password</label>
+            <input
+              id="settings-new-pwd"
+              type="password"
+              value={newPassword}
+              onChange={e => setNewPassword(e.target.value)}
+              placeholder="Minimum 6 characters"
+              autoComplete="new-password"
+              minLength={6}
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="settings-confirm-pwd">Confirm new password</label>
+            <input
+              id="settings-confirm-pwd"
+              type="password"
+              value={confirmNewPassword}
+              onChange={e => setConfirmNewPassword(e.target.value)}
+              placeholder="Re-enter new password"
+              autoComplete="new-password"
+              minLength={6}
+            />
+          </div>
+          {pwdError && <div className="auth-error" style={{ marginBottom: 10 }}>{pwdError}</div>}
+          {pwdSuccess && <div className="auth-success" style={{ marginBottom: 10 }}>{pwdSuccess}</div>}
+          <button type="submit" className="secondary-btn" disabled={pwdSaving}>
+            {pwdSaving ? 'Updating password...' : 'Update password'}
+          </button>
+        </form>
+
+        <div className="panel-card">
           <h3>Workspace & session</h3>
           <p className="panel-muted">
             Resetting clears your saved lessons, XP, challenges, and assessment on this device without deleting your Supabase account.

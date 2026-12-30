@@ -1,0 +1,9 @@
+{
+  "name": "EduSphere — Learn. Apply. Grow.",
+  "short_name": "EduSphere",
+  "description": "Personalized learning platform with paths, challenges, AI tutoring, and skill portfolios.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f8fb",
+  "theme_color": "#101d35"
+}
