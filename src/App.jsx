@@ -3,15 +3,29 @@ import { useAuth } from './context/AuthContext';
 import Auth from './components/Auth';
 import CourseModal from './components/CourseModal';
 import ChallengeModal from './components/ChallengeModal';
+import AssessmentQuizModal from './components/AssessmentQuizModal';
 import AITutorView from './components/AITutorView';
+import AdminView from './components/AdminView';
 import {
+  clearChatHistoryInDb,
+  fetchChatHistoryFromDb,
   fetchLearningProgressFromDb,
+  syncAchievementToDb,
   syncAssessmentAttemptToDb,
   syncChatMessageToDb,
   syncEnrollmentToDb,
   syncLessonProgressToDb,
   syncProjectSubmissionToDb
 } from './services/learningService';
+import { fetchPublishedCatalog } from './services/courseService';
+import {
+  fetchActiveLearningPath,
+  fetchAssessmentHistory,
+  fetchPublishedAssessments,
+  toggleLearningPathItem
+} from './services/assessmentService';
+import { uploadAvatar } from './services/storageService';
+import { checkIsAdmin } from './services/adminService';
 import {
   AssessmentView,
   ChallengesView,
@@ -22,8 +36,8 @@ import {
 } from './components/DashboardViews';
 import {
   calculateStreak,
-  challenges,
-  courses,
+  challenges as fallbackChallenges,
+  courses as fallbackCourses,
   initialCommunityPosts,
   recommendPaths
 } from './data/content';
@@ -115,6 +129,14 @@ function App() {
   const [active, setActive] = useState('Overview');
   const [loggingOut, setLoggingOut] = useState(false);
 
+  const [courses, setCourses] = useState(fallbackCourses);
+  const [challenges, setChallenges] = useState(fallbackChallenges);
+  const [diagnosticAssessments, setDiagnosticAssessments] = useState([]);
+  const [activeLearningPath, setActiveLearningPath] = useState(null);
+  const [assessmentHistory, setAssessmentHistory] = useState([]);
+  const [activeQuiz, setActiveQuiz] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
   const [workspace, setWorkspace] = useState(defaultWorkspaceState);
   const [query, setQuery] = useState('');
   const [showAssessment, setShowAssessment] = useState(false);
@@ -167,10 +189,13 @@ function App() {
     }
   }, [profile?.preferred_language]);
 
-  // Load persisted workspace when user logs in
+  // Load persisted workspace & hydrate from Supabase PostgreSQL when user logs in
   useEffect(() => {
     if (!user?.id) {
       setWorkspace(defaultWorkspaceState);
+      setIsAdmin(false);
+      setActiveLearningPath(null);
+      setAssessmentHistory([]);
       return;
     }
     const loaded = loadWorkspaceState(user.id);
@@ -184,7 +209,25 @@ function App() {
       });
     }
 
-    // Hydrate from Supabase PostgreSQL if migration 003_full_schema.sql has been run
+    fetchPublishedCatalog().then(({ courses: dbCourses, challenges: dbChallenges }) => {
+      setCourses(dbCourses);
+      setChallenges(dbChallenges);
+    });
+
+    fetchPublishedAssessments().then(({ assessments }) => {
+      setDiagnosticAssessments(assessments);
+    });
+
+    fetchActiveLearningPath(user.id).then(setActiveLearningPath);
+    fetchAssessmentHistory(user.id).then(setAssessmentHistory);
+    checkIsAdmin(user.id).then(setIsAdmin);
+
+    fetchChatHistoryFromDb(user.id).then((msgs) => {
+      if (msgs.length > 0) {
+        setWorkspace((prev) => ({ ...prev, chatMessages: msgs }));
+      }
+    });
+
     fetchLearningProgressFromDb(user.id).then((db) => {
       if (!db.synced) return;
       setWorkspace((prev) => ({
@@ -225,6 +268,7 @@ function App() {
         setAssessmentResult(null);
         setActiveCourse(null);
         setActiveChallenge(null);
+        setActiveQuiz(null);
         setProfileMenuOpen(false);
         setMobileNav(false);
       }
@@ -273,6 +317,11 @@ function App() {
     user?.user_metadata?.education_level ||
     '';
 
+  const avatarUrl =
+    profile?.avatar_url ||
+    user?.user_metadata?.avatar_url ||
+    '';
+
   const initials = displayName
     .split(' ')
     .filter(Boolean)
@@ -295,15 +344,17 @@ function App() {
       );
     }, 0);
     const assessmentXp = workspace.assessment ? 30 : 0;
-    return lessonXp + challengeXp + assessmentXp;
-  }, [workspace.completedLessons, workspace.challengeProgress, workspace.assessment]);
+    const diagnosticXp = assessmentHistory.length > 0 ? 40 : 0;
+    return lessonXp + challengeXp + assessmentXp + diagnosticXp;
+  }, [courses, challenges, workspace.completedLessons, workspace.challengeProgress, workspace.assessment, assessmentHistory.length]);
 
   const completedChallengesCount = useMemo(
     () =>
-      challenges.filter(
-        (c) => workspace.challengeProgress[c.id]?.status === 'completed'
-      ).length,
-    [workspace.challengeProgress]
+      challenges.filter((c) => {
+        const st = workspace.challengeProgress[c.id]?.status;
+        return st === 'completed' || st === 'approved';
+      }).length,
+    [challenges, workspace.challengeProgress]
   );
 
   const completedCoursesCount = useMemo(
@@ -391,11 +442,18 @@ function App() {
 
   const handleClearChat = () => {
     updateWorkspace({ chatMessages: [] });
+    clearChatHistoryInDb(user?.id);
     notify('AI Tutor conversation cleared.');
   };
 
   const handleToggleLesson = (course, lessonId, shouldComplete) => {
     syncLessonProgressToDb(user?.id, course.id, lessonId, shouldComplete);
+    if (shouldComplete && workspace.completedLessons.length === 0) {
+      syncAchievementToDb(user?.id, {
+        title: 'First Lesson',
+        description: 'Completed your very first lesson on EduSphere.'
+      });
+    }
     updateWorkspace((prev) => {
       const exists = prev.completedLessons.includes(lessonId);
       const nextLessons = shouldComplete
@@ -410,6 +468,10 @@ function App() {
         course.lessons.every((l) => nextLessons.includes(l.id));
 
       if (courseJustFinished) {
+        syncAchievementToDb(user?.id, {
+          title: `Completed: ${course.title}`,
+          description: 'Finished all lessons in a learning path.'
+        });
         notify(`Congratulations! You completed "${course.title}".`);
       }
 
@@ -438,8 +500,9 @@ function App() {
   };
 
   const handleCompleteChallenge = (challenge, submission) => {
+    const prevStatus = workspace.challengeProgress[challenge.id]?.status;
     const alreadyDone =
-      workspace.challengeProgress[challenge.id]?.status === 'completed';
+      prevStatus === 'completed' || prevStatus === 'approved';
 
     syncProjectSubmissionToDb(user?.id, challenge.id, {
       ...submission,
@@ -460,6 +523,10 @@ function App() {
     }));
 
     setActiveChallenge(null);
+    syncAchievementToDb(user?.id, {
+      title: 'Action Taker',
+      description: `Completed challenge: ${challenge.title}`
+    });
     notify(
       alreadyDone
         ? 'Challenge submission updated!'
@@ -504,6 +571,50 @@ function App() {
     } catch {
       notify('Display name updated locally.');
     }
+  };
+
+  const handleUploadAvatar = async (file) => {
+    try {
+      const url = await uploadAvatar(user?.id, file);
+      await updateProfile({ avatar_url: url });
+      notify('Profile photo updated!');
+    } catch (err) {
+      notify(err?.message || 'Unable to upload avatar. Ensure migration 006 has been run.');
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    try {
+      await updateProfile({ avatar_url: null });
+      notify('Profile photo removed.');
+    } catch {
+      notify('Unable to remove avatar.');
+    }
+  };
+
+  const handleQuizCompleted = () => {
+    if (!user?.id) return;
+    fetchActiveLearningPath(user.id).then(setActiveLearningPath);
+    fetchAssessmentHistory(user.id).then(setAssessmentHistory);
+    updateWorkspace((prev) => ({
+      ...prev,
+      activeDates: markActiveToday(prev.activeDates)
+    }));
+    notify('Diagnostic graded! Personalized learning path updated.');
+  };
+
+  const handleTogglePathItem = async (itemId, completed) => {
+    setActiveLearningPath((prev) =>
+      prev
+        ? {
+          ...prev,
+          items: (prev.items || []).map((it) =>
+            it.id === itemId ? { ...it, completed } : it
+          )
+        }
+        : prev
+    );
+    await toggleLearningPathItem(user?.id, itemId, completed);
   };
 
   const handleExportProgress = () => {
@@ -709,6 +820,16 @@ function App() {
           <span>{t.nav.Settings}</span>
         </button>
 
+        {isAdmin && (
+          <button
+            className={`nav-item ${active === 'Admin Review' ? 'active' : ''}`}
+            onClick={() => chooseNav('Admin Review')}
+          >
+            <ShieldCheck size={18} />
+            <span>{t.nav['Admin Review']}</span>
+          </button>
+        )}
+
         <div className="sidebar-spacer" />
 
         <div className="offline-card">
@@ -759,7 +880,11 @@ function App() {
             aria-expanded={profileMenuOpen}
             aria-label="Account menu"
           >
-            <div className="avatar">{initials}</div>
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={displayName} className="avatar avatar-img" />
+            ) : (
+              <div className="avatar">{initials}</div>
+            )}
             <div className="profile-mini-text">
               <strong>{displayName}</strong>
               <span>{totalXp} XP · {t.personalSpace}</span>
@@ -835,7 +960,11 @@ function App() {
               onClick={() => chooseNav('Settings')}
               aria-label="Open profile settings"
             >
-              {initials}
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={displayName} className="avatar-top-img" />
+              ) : (
+                initials
+              )}
             </button>
 
             <button
@@ -1184,7 +1313,12 @@ function App() {
             assessment={workspace.assessment}
             courses={courses}
             completedLessons={workspace.completedLessons}
+            diagnosticAssessments={diagnosticAssessments}
+            activeLearningPath={activeLearningPath}
+            assessmentHistory={assessmentHistory}
             onOpenAssessmentModal={openAssessmentModal}
+            onStartQuiz={(diag) => setActiveQuiz(diag)}
+            onTogglePathItem={handleTogglePathItem}
             onOpenCourse={openCourse}
           />
         )}
@@ -1211,6 +1345,7 @@ function App() {
             onOpenCourse={openCourse}
             onOpenChallenge={setActiveChallenge}
             onExportProgress={handleExportProgress}
+            onNotify={notify}
           />
         )}
 
@@ -1241,6 +1376,8 @@ function App() {
           <SettingsView
             user={user}
             displayName={displayName}
+            initials={initials}
+            avatarUrl={avatarUrl}
             educationLevel={educationLevel}
             profileSynced={profileSynced}
             needsProfileMigration={needsProfileMigration}
@@ -1248,6 +1385,8 @@ function App() {
             weeklyGoal={workspace.weeklyGoal}
             reminders={workspace.reminders}
             onSaveProfile={handleSaveProfile}
+            onUploadAvatar={handleUploadAvatar}
+            onRemoveAvatar={handleRemoveAvatar}
             onChangeLanguage={async (lang) => {
               updateWorkspace({ language: lang });
               await updateProfile({ preferred_language: lang });
@@ -1262,6 +1401,10 @@ function App() {
             loggingOut={loggingOut}
             onNotify={notify}
           />
+        )}
+
+        {active === 'Admin Review' && isAdmin && (
+          <AdminView challenges={challenges} onNotify={notify} />
         )}
       </main>
 
@@ -1427,6 +1570,7 @@ function App() {
       {/* Interactive Course Workspace */}
       {activeCourse && (
         <CourseModal
+          key={activeCourse.id}
           course={activeCourse}
           completedLessons={workspace.completedLessons}
           offlineNotes={workspace.offlineNotes || []}
@@ -1441,11 +1585,24 @@ function App() {
       {/* Interactive Challenge Workspace */}
       {activeChallenge && (
         <ChallengeModal
+          key={activeChallenge.id}
           challenge={activeChallenge}
           challengeState={workspace.challengeProgress[activeChallenge.id]}
+          userId={user?.id}
           onSaveProgress={handleSaveChallengeProgress}
           onComplete={handleCompleteChallenge}
           onClose={() => setActiveChallenge(null)}
+          onNotify={notify}
+        />
+      )}
+
+      {/* Server-graded Diagnostic Quiz Modal */}
+      {activeQuiz && (
+        <AssessmentQuizModal
+          key={activeQuiz.id}
+          assessment={activeQuiz}
+          onCompleted={handleQuizCompleted}
+          onClose={() => setActiveQuiz(null)}
         />
       )}
 

@@ -20,7 +20,7 @@ export async function fetchLearningProgressFromDb(userId) {
         .eq('completed', true),
       supabase
         .from('project_submissions')
-        .select('project_id, checked_steps, note, submission_url, status, submitted_at')
+        .select('project_id, checked_steps, note, submission_url, status, feedback, submitted_at, reviewed_at')
         .eq('user_id', userId),
       supabase
         .from('assessment_attempts')
@@ -31,7 +31,19 @@ export async function fetchLearningProgressFromDb(userId) {
         .maybeSingle()
     ]);
 
-    if (enrollRes.error || lessonRes.error || subRes.error) {
+    let subRows = subRes.data || [];
+    if (subRes.error) {
+      const basicSub = await supabase
+        .from('project_submissions')
+        .select('project_id, checked_steps, note, submission_url, status, submitted_at')
+        .eq('user_id', userId);
+      if (basicSub.error) {
+        return { synced: false };
+      }
+      subRows = basicSub.data || [];
+    }
+
+    if (enrollRes.error || lessonRes.error) {
       return { synced: false };
     }
 
@@ -39,13 +51,15 @@ export async function fetchLearningProgressFromDb(userId) {
     const completedLessons = (lessonRes.data || []).map((r) => r.lesson_id);
 
     const challengeProgress = {};
-    for (const row of subRes.data || []) {
+    for (const row of subRows) {
       challengeProgress[row.project_id] = {
         checkedSteps: Array.isArray(row.checked_steps) ? row.checked_steps : [],
         note: row.note || '',
         link: row.submission_url || '',
         status: row.status || 'in_progress',
-        completedAt: row.submitted_at
+        feedback: row.feedback || '',
+        completedAt: row.submitted_at,
+        reviewedAt: row.reviewed_at || null
       };
     }
 
@@ -151,6 +165,57 @@ export async function syncAssessmentAttemptToDb(userId, assessment) {
     });
   } catch {
     // Silent fallback to local state
+  }
+}
+
+export async function fetchChatHistoryFromDb(userId, limit = 50) {
+  if (!userId) return [];
+  try {
+    const { data, error } = await supabase
+      .from('chat_history')
+      .select('id, role, message, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true })
+      .limit(limit);
+
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row) => ({
+      id: row.id,
+      role: row.role,
+      text: row.message,
+      mode: row.role === 'assistant' ? 'live-ai' : undefined,
+      time: row.created_at
+        ? new Date(row.created_at).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+        : ''
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function clearChatHistoryInDb(userId) {
+  if (!userId) return;
+  try {
+    await supabase.from('chat_history').delete().eq('user_id', userId);
+  } catch {
+    // Silent fallback
+  }
+}
+
+export async function syncAchievementToDb(userId, { title, description }) {
+  if (!userId || !title) return;
+  try {
+    await supabase
+      .from('achievements')
+      .upsert(
+        { user_id: userId, title, description },
+        { onConflict: 'user_id,title' }
+      );
+  } catch {
+    // Silent fallback
   }
 }
 

@@ -4,38 +4,25 @@ An AI-powered educational and personalized learning platform built with **React*
 
 Central learning journey: **Assess → Learn → Practice → Build → Demonstrate**.
 
-## Milestones Implemented
-- **Milestone 1 — Frontend Foundation & Interactive Dashboard:** Responsive sidebar dashboard, Overview, Explore Learning, Skill Assessment, Real-World Challenges, My Progress, Community, Settings, `⌘ K` / `Ctrl + K` live search, working `EN`/`HI` toggle, and clean single topbar logout control.
-- **Milestone 2 — Authentication & Profile Management:** Centralized `AuthContext`, `authService`, and `profileService` with sign up (confirm password + optional education level), login, logout, email verification & resend, forgot/reset password, change password, and `public.profiles` sync (`002_milestone2_profiles.sql`).
-- **Milestone 3 — Supabase Database Integration:** Full PostgreSQL schema + RLS + seed data in `supabase/migrations/003_full_schema.sql` (`courses`, `modules`, `lessons`, `enrollments`, `lesson_progress`, `assessment_attempts`, `projects`, `project_submissions`, `chat_history`, `user_skills`, `achievements`), wired via `src/services/learningService.js` with automatic `localStorage` fallback.
-- **Milestone 4 — Learning Management System:** Interactive lesson viewer, quick-check quizzes, progress bars, **save note offline**, and **download lesson notes (`.md`)**.
-- **Milestone 5 — Smart Learning Engine:** Goal/interest/level/pace assessment scoring and ranked course recommendations saved to Supabase `assessment_attempts`.
-- **Milestone 6 — EduSphere AI Tutor:** Modern chat UI (`src/components/AITutorView.jsx`) supporting English, Hindi, and Hinglish, connected to secure server-side Edge Function `supabase/functions/ai-tutor/index.ts` (never exposes AI API keys in frontend; includes clearly labeled *Offline Study Helper* fallback when the Edge Function isn't deployed).
-- **Milestone 7 — Project Lab & Skill-to-Career Bridge:** Real-world challenge checklists, hints, evidence notes/links, skill badges, dynamic career direction matching, and copyable portfolio summary.
-- **Milestone 8 — Low-Internet / PWA & Deployment Readiness:** Web app manifest (`public/manifest.json`), offline lesson note markers, and Vercel SPA config (`vercel.json`).
+## Implemented Features
+- **Authentication & Student Profiles:** Sign up (with confirm password & education level), login, logout, email verification resend, forgot/reset password, password updates, avatar uploads (`avatars` Storage bucket), and `public.profiles` sync.
+- **Database-Backed Catalog & Progress:** Published courses, modules, lessons, enrollments, lesson progress, skills, and achievements backed by PostgreSQL + RLS with graceful offline fallbacks.
+- **LMS & Low-Internet Learning:** Lesson summaries, takeaways, quick checks, downloadable `.md` notes, offline note bookmarks, and PWA web manifest.
+- **Smart Learning Engine & Server-Side Quiz Grading:** Diagnostic quizzes graded securely on the database server via `public.submit_quiz_assessment()` (answer keys never sent to student browsers before submission) that generate personalized `learning_paths`.
+- **EduSphere AI Tutor:** Live Gemini-powered study assistant via secure Supabase Edge Function (`supabase/functions/ai-tutor/index.ts`) supporting English, Hindi, and Hinglish with database-persisted chat history.
+- **Real-World Project Lab & Career Bridge:** Checklists, starter hints, private file uploads (`project-submissions` bucket + signed URLs), mentor review workflow (`AdminView` gated by `public.user_roles`), and career direction matching.
 
-## Supabase Setup
-1. Open **Supabase Dashboard → SQL Editor → New query** and run:
-   - `supabase/migrations/002_milestone2_profiles.sql`
-   - `supabase/migrations/003_full_schema.sql`
-2. Configure **Authentication → URL Configuration**:
-   - Site URL: `http://localhost:5173`
-   - Redirect URLs: `http://localhost:5173/**`
-3. *(Optional, to enable live Gemini AI responses in AI Tutor)*:
-   ```powershell
-   supabase functions deploy ai-tutor
-   supabase secrets set GEMINI_API_KEY=your_gemini_api_key
-   ```
+## Documentation
+- [Backend Architecture](BACKEND_ARCHITECTURE.md)
+- [Database Schema & Migrations](DATABASE_SCHEMA.md)
+- [API & Service Reference](API_DOCUMENTATION.md)
+- [Security & RLS Guide](SECURITY.md)
+- [Deployment Guide](DEPLOYMENT.md)
 
-## Run Locally
+## Quick Start
 ```powershell
 cd edusphere
 npm install
 npm run dev
 ```
-
-## Build & Deploy (Vercel)
-```powershell
-npm run build
-```
-Push to GitHub and import the `edusphere` folder in Vercel with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set as environment variables. Never commit `.env.local`.
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the complete Supabase migration order (`002`–`007`) and Vercel production steps.

@@ -10,6 +10,7 @@ export const translations = {
       'Real-world challenges': 'Real-world challenges',
       'My progress': 'My progress',
       'AI Tutor': 'AI Tutor',
+      'Admin Review': 'Admin Review',
       Community: 'Community',
       Settings: 'Settings'
     },
@@ -77,6 +78,7 @@ export const translations = {
       'Real-world challenges': 'वास्तविक चुनौतियाँ',
       'My progress': 'मेरी प्रगति',
       'AI Tutor': 'AI ट्यूटर',
+      'Admin Review': 'एडमिन समीक्षा',
       Community: 'कम्युनिटी',
       Settings: 'सेटिंग्स'
     },

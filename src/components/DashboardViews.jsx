@@ -4,8 +4,10 @@ import {
   ArrowUpRight,
   Award,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
+  Circle,
   Clock3,
   Download,
   ExternalLink,
@@ -19,12 +21,14 @@ import {
   ShieldCheck,
   Sparkles,
   Target,
+  Trash2,
   Trophy,
   UserCheck,
   Zap
 } from 'lucide-react';
 import { getLevelInfo } from '../data/content';
 import { updateUserPassword } from '../services/authService';
+import { getSignedProjectFileUrl } from '../services/storageService';
 
 export function ExploreView({
   courses,
@@ -183,7 +187,12 @@ export function AssessmentView({
   assessment,
   courses,
   completedLessons,
+  diagnosticAssessments = [],
+  activeLearningPath = null,
+  assessmentHistory = [],
   onOpenAssessmentModal,
+  onStartQuiz,
+  onTogglePathItem,
   onOpenCourse
 }) {
   const recommended = (assessment?.recommendedCourseIds || [])
@@ -196,26 +205,88 @@ export function AssessmentView({
         <div>
           <div className="eyebrow">
             <span className="eyebrow-line" />
-            PERSONALIZED COMPASS
+            SMART LEARNING ENGINE
           </div>
-          <h1>Skill assessment</h1>
+          <h1>Skill assessment & diagnostic</h1>
           <p className="welcome-copy">
-            Your answers shape which learning paths and practice rhythm fit you best.
+            Combine your learning preferences with server-graded knowledge diagnostics to generate a personalized path.
           </p>
         </div>
         <button className="assessment-cta" onClick={onOpenAssessmentModal}>
           <Sparkles size={16} />
-          {assessment ? 'Retake assessment' : 'Start assessment'}
+          {assessment ? 'Update goal check-in' : 'Start goal check-in'}
           <ArrowRight size={15} />
         </button>
       </div>
+
+      {diagnosticAssessments.length > 0 && (
+        <section className="section-block" style={{ marginBottom: 26 }}>
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">SERVER-GRADED KNOWLEDGE CHECKS</div>
+              <h2>Diagnostic assessments</h2>
+              <p>Scored securely on the database server to uncover strong and weak topics.</p>
+            </div>
+          </div>
+          <div className="course-grid two-col">
+            {diagnosticAssessments.map(diag => (
+              <div className="panel-card" key={diag.id}>
+                <div className="career-card-top">
+                  <strong>{diag.title}</strong>
+                  <span className="career-pct">{diag.questions?.length || 0} questions</span>
+                </div>
+                <p className="panel-muted" style={{ marginBottom: 14 }}>{diag.description}</p>
+                <div className="lesson-meta-bar" style={{ marginBottom: 14 }}>
+                  <span><Target size={13} /> {diag.topic}</span>
+                  <span><Clock3 size={13} /> ~{diag.duration_minutes || 5} min</span>
+                </div>
+                <button
+                  type="button"
+                  className="course-button"
+                  onClick={() => onStartQuiz?.(diag)}
+                >
+                  Start diagnostic quiz <ArrowRight size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {activeLearningPath && (
+        <section className="panel-card" style={{ marginBottom: 24 }}>
+          <div className="career-head">
+            <div>
+              <div className="eyebrow" style={{ marginBottom: 6 }}>PERSONALIZED PATH</div>
+              <h3 style={{ marginBottom: 4 }}>{activeLearningPath.title}</h3>
+              <p className="panel-muted">{activeLearningPath.description}</p>
+            </div>
+          </div>
+          <div className="checklist-box">
+            {(activeLearningPath.items || []).map(item => (
+              <button
+                key={item.id}
+                type="button"
+                className={`checklist-item ${item.completed ? 'done' : ''}`}
+                onClick={() => onTogglePathItem?.(item.id, !item.completed)}
+              >
+                <span className="check-square">{item.completed && <Check size={12} />}</span>
+                <span>
+                  <strong>{item.title}</strong>
+                  {item.topic ? ` · ${item.topic}` : ''}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {!assessment ? (
         <div className="empty-panel">
           <div className="panel-icon">
             <Target size={26} />
           </div>
-          <h2>Discover your ideal starting point</h2>
+          <h2>Set your learning goal & pace</h2>
           <p>
             Answer 4 quick questions about your goal, comfort level, weekly time, and favorite topic. It takes under a minute.
           </p>
@@ -297,6 +368,30 @@ export function AssessmentView({
             </div>
           </section>
         </>
+      )}
+
+      {assessmentHistory.length > 0 && (
+        <section className="panel-card">
+          <h3>Recent diagnostic attempts</h3>
+          <div className="evidence-list">
+            {assessmentHistory.map(att => {
+              const pct = att.total_points
+                ? Math.round((att.score / att.total_points) * 100)
+                : 0;
+              return (
+                <div className="evidence-item" key={att.id}>
+                  <div>
+                    <strong>{att.interest || att.goal}</strong>
+                    <p>
+                      Scored {att.score}/{att.total_points} ({pct}%) · Level: {att.level}
+                    </p>
+                  </div>
+                  <span className="pill-done">{pct}%</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
     </div>
   );
@@ -414,12 +509,14 @@ export function ProgressView({
   skillsCount,
   onOpenCourse,
   onOpenChallenge,
-  onExportProgress
+  onExportProgress,
+  onNotify
 }) {
   const levelInfo = getLevelInfo(xp);
-  const completedChallenges = challenges.filter(
-    c => challengeProgress[c.id]?.status === 'completed'
-  );
+  const completedChallenges = challenges.filter(c => {
+    const st = challengeProgress[c.id]?.status;
+    return st === 'completed' || st === 'approved';
+  });
   const totalLessons = courses.reduce((s, c) => s + c.lessons.length, 0);
 
   const badges = [
@@ -572,15 +669,35 @@ export function ProgressView({
           <div className="evidence-list">
             {completedChallenges.map(c => {
               const sub = challengeProgress[c.id];
+              const isStoragePath = sub.link && !/^https?:\/\//i.test(sub.link);
               return (
                 <div className="evidence-item" key={c.id}>
                   <div>
                     <strong>{c.title}</strong>
                     <p>{sub.note || 'Completed all checklist steps.'}</p>
+                    {sub.feedback && (
+                      <p className="mentor-feedback-line">
+                        <strong>Feedback:</strong> {sub.feedback}
+                      </p>
+                    )}
                     {sub.link && (
-                      <a href={sub.link} target="_blank" rel="noreferrer" className="evidence-link">
-                        <ExternalLink size={13} /> Open project link
-                      </a>
+                      isStoragePath ? (
+                        <button
+                          type="button"
+                          className="evidence-link evidence-btn-link"
+                          onClick={async () => {
+                            const url = await getSignedProjectFileUrl(sub.link);
+                            if (url) window.open(url, '_blank', 'noopener,noreferrer');
+                            else onNotify?.('Could not open submitted file.');
+                          }}
+                        >
+                          <ExternalLink size={13} /> Open private file
+                        </button>
+                      ) : (
+                        <a href={sub.link} target="_blank" rel="noreferrer" className="evidence-link">
+                          <ExternalLink size={13} /> Open project link
+                        </a>
+                      )
                     )}
                   </div>
                   <div className="evidence-actions">
@@ -616,7 +733,7 @@ export function ProgressView({
               ].join('\n');
               try {
                 await navigator.clipboard.writeText(summary);
-                alert('Portfolio summary copied to clipboard!');
+                onNotify?.('Portfolio summary copied to clipboard!');
               } catch {
                 onExportProgress();
               }
@@ -862,6 +979,8 @@ export function CommunityView({
 export function SettingsView({
   user,
   displayName,
+  initials = 'S',
+  avatarUrl = '',
   educationLevel = '',
   profileSynced = false,
   needsProfileMigration = false,
@@ -869,6 +988,8 @@ export function SettingsView({
   weeklyGoal,
   reminders,
   onSaveProfile,
+  onUploadAvatar,
+  onRemoveAvatar,
   onChangeLanguage,
   onChangePreferences,
   onResetProgress,
@@ -879,6 +1000,7 @@ export function SettingsView({
   const [nameInput, setNameInput] = useState(displayName);
   const [eduInput, setEduInput] = useState(educationLevel);
   const [saving, setSaving] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
@@ -903,6 +1025,15 @@ export function SettingsView({
       educationLevel: eduInput
     });
     setSaving(false);
+  };
+
+  const handleAvatarFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !onUploadAvatar) return;
+    setAvatarBusy(true);
+    await onUploadAvatar(file);
+    setAvatarBusy(false);
+    e.target.value = '';
   };
 
   const handleChangePassword = async (e) => {
@@ -957,6 +1088,37 @@ export function SettingsView({
       <div className="settings-grid">
         <form className="panel-card" onSubmit={handleSave}>
           <h3>Student profile</h3>
+          <div className="avatar-upload-row">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={displayName} className="avatar avatar-lg" />
+            ) : (
+              <div className="avatar avatar-lg">{initials}</div>
+            )}
+            <div className="avatar-upload-actions">
+              <label className="secondary-btn upload-btn">
+                <Camera size={14} />
+                <span>{avatarBusy ? 'Uploading...' : 'Upload photo'}</span>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleAvatarFile}
+                  disabled={avatarBusy}
+                  hidden
+                />
+              </label>
+              {avatarUrl && onRemoveAvatar && (
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={onRemoveAvatar}
+                  disabled={avatarBusy}
+                >
+                  <Trash2 size={14} /> Remove
+                </button>
+              )}
+              <small>PNG, JPG, or WebP · Max 2 MB</small>
+            </div>
+          </div>
           <div className="form-group">
             <label htmlFor="settings-name">Full name</label>
             <input

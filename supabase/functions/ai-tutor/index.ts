@@ -1,10 +1,11 @@
+// @ts-nocheck
 // =========================================================================
 // EduSphere AI Tutor — Secure Supabase Edge Function (Deno)
 // Deploy with:
 //   npx supabase functions deploy ai-tutor
-//   (Set GEMINI_API_KEY in Supabase Dashboard → Edge Functions → Secrets)
-//
-// Keeps private AI API keys strictly on the server (never in React code).
+// Secrets:
+//   GEMINI_API_KEY (required)
+//   AI_PROVIDER_MODEL (optional override, defaults to gemini-3.8-flash)
 // =========================================================================
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -19,6 +20,13 @@ Deno.serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  if (req.method !== 'POST') {
+    return new Response(
+      JSON.stringify({ error: 'Method not allowed. Use POST.' }),
+      { status: 405, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
+  }
+
   try {
     // 1. Verify authenticated Supabase user
     const authHeader = req.headers.get('Authorization');
@@ -31,6 +39,13 @@ Deno.serve(async (req) => {
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return new Response(
+        JSON.stringify({ error: 'Supabase environment variables are missing in Edge Function.' }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     const supabase = createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: authHeader } }
     });
@@ -43,8 +58,18 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 2. Parse request body
-    const { message, context = {}, language = 'EN' } = await req.json();
+    // 2. Parse and validate request body
+    let payload;
+    try {
+      payload = await req.json();
+    } catch {
+      return new Response(
+        JSON.stringify({ error: 'Invalid JSON request body.' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const { message, context = {}, language = 'EN' } = payload || {};
     if (!message || typeof message !== 'string' || !message.trim()) {
       return new Response(
         JSON.stringify({ error: 'Message is required.' }),
@@ -64,15 +89,18 @@ Deno.serve(async (req) => {
     const systemPrompt = [
       'You are EduSphere AI Tutor, a friendly, concise educational mentor.',
       `Reply in ${language === 'HI' ? 'Hindi (clear, simple Devanagari; Hinglish ok if user writes Hinglish)' : 'clear, simple English (or Hinglish if the user asks in Hinglish)'}.`,
-      context.level ? `Student level: ${context.level}.` : '',
-      context.courseTitle ? `Current course: ${context.courseTitle}.` : '',
-      context.lessonTitle ? `Current lesson: ${context.lessonTitle}.` : '',
+      context?.level ? `Student level: ${String(context.level).slice(0, 60)}.` : '',
+      context?.courseTitle ? `Current course: ${String(context.courseTitle).slice(0, 120)}.` : '',
+      context?.lessonTitle ? `Current lesson: ${String(context.lessonTitle).slice(0, 120)}.` : '',
       'Give a clear explanation, one practical example, and a short practice question when helpful. Remind learners to verify critical facts.'
     ]
       .filter(Boolean)
       .join(' ');
 
-    const models = ['gemini-3.8-flash', 'gemini-2.5-flash'];
+    const configuredModel = Deno.env.get('AI_PROVIDER_MODEL');
+    const models = Array.from(
+      new Set([configuredModel, 'gemini-3.8-flash', 'gemini-2.5-flash'].filter(Boolean))
+    );
     let lastError = 'AI service temporarily unavailable.';
 
     for (const model of models) {
@@ -82,7 +110,7 @@ Deno.serve(async (req) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: message.slice(0, 2000) }] }],
+          contents: [{ role: 'user', parts: [{ text: message.trim().slice(0, 2000) }] }],
           generationConfig: { temperature: 0.5, maxOutputTokens: 700 }
         })
       });

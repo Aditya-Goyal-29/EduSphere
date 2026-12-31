@@ -4,32 +4,48 @@ import {
   Check,
   CheckCircle2,
   Clock3,
+  ExternalLink,
   Lightbulb,
+  Paperclip,
   Sparkles,
   Trophy,
   X
 } from 'lucide-react';
+import {
+  getSignedProjectFileUrl,
+  uploadProjectSubmissionFile
+} from '../services/storageService';
 
 export default function ChallengeModal({
   challenge,
   challengeState,
+  userId,
   onSaveProgress,
   onComplete,
-  onClose
+  onClose,
+  onNotify
 }) {
   const saved = challengeState || {
     checkedSteps: [],
     note: '',
     link: '',
-    status: 'open'
+    status: 'open',
+    feedback: ''
   };
 
   const [checkedSteps, setCheckedSteps] = useState(saved.checkedSteps || []);
   const [note, setNote] = useState(saved.note || '');
   const [link, setLink] = useState(saved.link || '');
   const [showHint, setShowHint] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
-  const isCompleted = saved.status === 'completed';
+  const isCompleted =
+    saved.status === 'completed' ||
+    saved.status === 'approved' ||
+    saved.status === 'submitted';
+
+  const isStoragePath = link && !/^https?:\/\//i.test(link);
 
   const toggleStep = (idx) => {
     const next = checkedSteps.includes(idx)
@@ -40,8 +56,40 @@ export default function ChallengeModal({
       checkedSteps: next,
       note,
       link,
-      status: isCompleted ? 'completed' : 'in_progress'
+      status: isCompleted ? saved.status : 'in_progress'
     });
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !userId) return;
+    setUploading(true);
+    setUploadError('');
+    try {
+      const { path } = await uploadProjectSubmissionFile(userId, challenge.id, file);
+      setLink(path);
+      onSaveProgress(challenge.id, {
+        checkedSteps,
+        note,
+        link: path,
+        status: isCompleted ? saved.status : 'in_progress'
+      });
+      onNotify?.(`Uploaded "${file.name}" privately to project-submissions.`);
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const openAttachedFile = async () => {
+    const signed = await getSignedProjectFileUrl(link);
+    if (signed) {
+      window.open(signed, '_blank', 'noopener,noreferrer');
+    } else {
+      onNotify?.('Unable to open file link.');
+    }
   };
 
   const handleSubmit = (e) => {
@@ -87,12 +135,20 @@ export default function ChallengeModal({
           <span className="pill-xp">
             <Trophy size={13} /> {challenge.reward}
           </span>
-          {isCompleted && (
+          {saved.status && saved.status !== 'open' && (
             <span className="pill-done">
-              <CheckCircle2 size={13} /> Completed
+              <CheckCircle2 size={13} /> {saved.status.replace('_', ' ')}
             </span>
           )}
         </div>
+
+        {saved.feedback && (
+          <div className="ws-celebrate" style={{ marginBottom: 14 }}>
+            <span>
+              <strong>Mentor feedback:</strong> {saved.feedback}
+            </span>
+          </div>
+        )}
 
         <div className="checklist-box">
           <div className="checklist-header">
@@ -140,14 +196,38 @@ export default function ChallengeModal({
           </div>
 
           <div className="form-group">
-            <label htmlFor="challenge-link">Project link (optional)</label>
+            <label htmlFor="challenge-link">Project link or private file attachment</label>
             <input
               id="challenge-link"
-              type="url"
+              type="text"
               value={link}
               onChange={e => setLink(e.target.value)}
-              placeholder="https://github.com/you/project or Google Doc link"
+              placeholder="https://github.com/you/project or upload a file below"
             />
+            <div className="upload-inline-row">
+              <label className="secondary-btn upload-btn">
+                <Paperclip size={14} />
+                <span>{uploading ? 'Uploading...' : 'Attach file (PDF/ZIP/Image, max 10MB)'}</span>
+                <input
+                  type="file"
+                  accept=".pdf,.zip,.txt,.md,.png,.jpg,.jpeg"
+                  onChange={handleFileUpload}
+                  disabled={uploading}
+                  hidden
+                />
+              </label>
+              {link && (
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={openAttachedFile}
+                >
+                  <ExternalLink size={13} />
+                  {isStoragePath ? 'View private file' : 'Open link'}
+                </button>
+              )}
+            </div>
+            {uploadError && <div className="auth-error" style={{ marginTop: 8 }}>{uploadError}</div>}
           </div>
 
           <div className="challenge-form-actions">
@@ -159,7 +239,7 @@ export default function ChallengeModal({
                   checkedSteps,
                   note: note.trim(),
                   link: link.trim(),
-                  status: isCompleted ? 'completed' : 'in_progress'
+                  status: isCompleted ? saved.status : 'in_progress'
                 });
                 onClose();
               }}

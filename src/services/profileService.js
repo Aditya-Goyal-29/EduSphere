@@ -60,6 +60,9 @@ export async function updateStudentProfile(userId, updates) {
   if (updates.preferred_language) {
     metadataUpdates.preferred_language = updates.preferred_language;
   }
+  if (updates.avatar_url !== undefined) {
+    metadataUpdates.avatar_url = updates.avatar_url;
+  }
 
   // 1. Update Auth metadata
   let metadataSynced = false;
@@ -84,6 +87,9 @@ export async function updateStudentProfile(userId, updates) {
         : {}),
       ...(updates.preferred_language
         ? { preferred_language: updates.preferred_language }
+        : {}),
+      ...(updates.avatar_url !== undefined
+        ? { avatar_url: updates.avatar_url }
         : {})
     })
     .eq('id', userId)
