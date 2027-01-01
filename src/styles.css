@@ -3869,3 +3869,890 @@ textarea:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* =================================
+   PHASE 2: RESPONSIVE WEB POLISH
+   (320px → 1920px+, Mobile Bottom
+   Nav, Expandable Search & Overflow)
+================================= */
+
+html,
+body,
+.app-shell,
+.main-area {
+  overflow-x: hidden;
+}
+
+.mobile-search-toggle,
+.mobile-search-bar,
+.mobile-bottom-nav {
+  display: none;
+}
+
+/* Fix accidental hidden course card on tablets */
+@media (max-width: 1023px) {
+  .course-card:last-child {
+    display: block;
+  }
+}
+
+/* Large desktop refinement (1440px+) */
+@media (min-width: 1440px) {
+  .content {
+    max-width: 1440px;
+  }
+
+  .course-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+}
+
+/* Tablet breakpoint (768px–1023px) */
+@media (max-width: 1023px) and (min-width: 768px) {
+
+  .course-grid,
+  .challenge-grid,
+  .steps-grid,
+  .metric-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .search-box {
+    width: 190px;
+  }
+}
+
+/* Mobile breakpoint (<= 767px) */
+@media (max-width: 767px) {
+  .main-area {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .topbar {
+    height: 60px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .breadcrumb {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+  }
+
+  .top-actions {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .search-box {
+    display: none;
+  }
+
+  .mobile-search-toggle {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    color: #4b5d78;
+    background: #f4f7fb;
+    border: 1px solid #e2e8f0;
+  }
+
+  .mobile-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #ffffff;
+    border-bottom: 1px solid #e5ebf3;
+    position: sticky;
+    top: 60px;
+    z-index: 9;
+  }
+
+  .mobile-search-bar input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    font-size: 14px;
+    color: #1f324d;
+  }
+
+  .language-button {
+    height: 34px;
+    padding: 0 6px;
+    font-size: 11px;
+  }
+
+  .logout-top-button {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+
+  .logout-top-button span {
+    display: none;
+  }
+
+  .content {
+    padding: 20px 14px 28px;
+  }
+
+  .view-header {
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+
+  .filter-pills {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 4px;
+  }
+
+  .filter-pill {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .tutor-shell {
+    min-height: calc(100dvh - 250px);
+    max-height: calc(100dvh - 210px);
+    border-radius: 12px;
+  }
+
+  .tutor-messages {
+    padding: 14px;
+  }
+
+  .tutor-input-bar {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .tutor-input-bar .assessment-cta {
+    margin-top: 0;
+    padding: 0 13px;
+  }
+
+  .lesson-footer,
+  .challenge-form-actions,
+  .result-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lesson-pager {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .modal {
+    padding: 20px 16px;
+    border-radius: 14px;
+    max-height: 92dvh;
+  }
+
+  .modal-wide {
+    padding: 18px 14px;
+  }
+
+  /* Bottom navigation bar */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #ffffff;
+    border-top: 1px solid #e4eaf3;
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    z-index: 14;
+    box-shadow: 0 -6px 20px rgba(16, 29, 53, 0.06);
+  }
+
+  .mobile-bottom-item {
+    border: 0;
+    background: transparent;
+    color: #6b7c93;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 5px 2px;
+    font-size: 9.5px;
+    font-weight: 600;
+    border-radius: 8px;
+    min-height: 46px;
+  }
+
+  .mobile-bottom-item.active {
+    color: #19365e;
+    background: #edf3ff;
+  }
+
+  .toast {
+    bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+    left: 12px;
+    right: 12px;
+  }
+}
+
+/* Small mobile (320px–480px) */
+@media (max-width: 480px) {
+  .metric-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .steps-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hero-buttons {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .button-light,
+  .button-ghost {
+    justify-content: center;
+    height: 42px;
+    font-size: 11px;
+  }
+
+  .xp-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px;
+  }
+
+  .avatar-upload-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .language-button span {
+    display: none;
+  }
+}
+
+/* =================================
+   COMPREHENSIVE RESPONSIVE HARDENING
+   (320px, 375px, 430px, 768px,
+    1024px, 1366px, 1920px)
+================================= */
+
+/* Prevent flex/grid children from forcing horizontal overflow */
+.sidebar {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.metric-card,
+.step-card,
+.course-card,
+.challenge-card,
+.panel-card,
+.career-card,
+.evidence-item,
+.graded-review-item,
+.badge-item,
+.post-card,
+.lesson-pane {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.challenge-card {
+  width: 100%;
+}
+
+.metric-card strong {
+  font-size: clamp(14px, 1.4vw, 18px);
+  line-height: 1.25;
+}
+
+.reply-form input,
+.tutor-input-bar input,
+.form-group input,
+.form-group textarea {
+  min-width: 0;
+}
+
+.mobile-menu {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.mobile-menu:hover {
+  background: #f1f5fa;
+}
+
+/* Tablet landscape / small laptop (851px–1023px) */
+@media (max-width: 1023px) and (min-width: 851px) {
+  .sidebar {
+    width: 215px;
+  }
+
+  .main-area {
+    margin-left: 215px;
+  }
+
+  .topbar {
+    padding: 0 20px;
+    gap: 10px;
+  }
+
+  .top-actions {
+    gap: 10px;
+  }
+
+  .search-box {
+    width: 165px;
+  }
+
+  .search-box kbd {
+    display: none;
+  }
+}
+
+/* Fix hero overlap & lesson modal ergonomics on all phones (<= 767px) */
+@media (max-width: 767px) {
+  .hero-copy {
+    width: 100%;
+    max-width: none;
+  }
+
+  .hero-visual {
+    opacity: 0.14;
+    width: 65%;
+    right: -12%;
+    top: 24px;
+    pointer-events: none;
+  }
+
+  .hero-card h2 {
+    font-size: clamp(23px, 6.5vw, 30px);
+  }
+
+  .welcome-row h1 {
+    font-size: clamp(24px, 7vw, 30px);
+    letter-spacing: -1px;
+  }
+
+  /* Horizontal scrollable lesson selector so lesson content appears immediately */
+  .lesson-list {
+    display: flex;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 6px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .lesson-nav-btn {
+    flex: 0 0 210px;
+    padding: 9px 10px;
+  }
+
+  .course-ws-header {
+    padding-right: 28px;
+  }
+
+  .course-ws-header h2 {
+    font-size: 17px;
+  }
+
+  .ws-progress-line {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .bottom-banner button {
+    margin-left: 0;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .mobile-bottom-item span {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .choice-row .choice {
+    flex: 1 1 110px;
+  }
+}
+
+/* Use minmax(0, 1fr) on small mobile grids to guarantee zero horizontal overflow */
+@media (max-width: 480px) {
+  .metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .metric-card {
+    padding: 11px 12px;
+    min-height: 102px;
+  }
+
+  .steps-grid,
+  .course-grid,
+  .challenge-grid,
+  .two-col-panels,
+  .settings-grid,
+  .career-grid,
+  .starter-prompt-grid,
+  .community-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .section-heading {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}
+
+/* Ultra-compact phones (320px–420px) */
+@media (max-width: 420px) {
+  .breadcrumb-prefix {
+    display: none;
+  }
+
+  .topbar {
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .top-actions {
+    gap: 5px;
+  }
+
+  .auth-page {
+    padding: 12px;
+  }
+
+  .auth-card {
+    padding: 22px 16px;
+    border-radius: 14px;
+  }
+
+  .tutor-input-bar .assessment-cta span {
+    display: none;
+  }
+
+  .reply-form {
+    flex-direction: column;
+  }
+
+  .reply-form button {
+    width: 100%;
+  }
+}
+
+/* Widescreen desktop balance (1440px–1920px+) */
+@media (min-width: 1600px) {
+  .content {
+    max-width: 1520px;
+  }
+
+  .hero-card {
+    padding: 42px 5%;
+    min-height: 340px;
+  }
+}
+
+/* =================================
+   ECOSYSTEM: NOTIFICATIONS, BOOKMARKS,
+   FLASHCARDS & LEADERBOARD
+================================= */
+
+.bookmark-active {
+  background: #edf3ff !important;
+  border-color: #7ea4dc !important;
+  color: #1f4c8f !important;
+}
+
+.notif-wrap {
+  position: relative;
+}
+
+.notif-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: #4b5d78;
+}
+
+.notif-btn:hover {
+  background: #f1f5fa;
+}
+
+.notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+}
+
+.notif-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(92vw, 310px);
+  background: #fff;
+  border: 1px solid #e1e8f2;
+  border-radius: 12px;
+  box-shadow: 0 18px 40px rgba(16, 29, 53, 0.14);
+  z-index: 40;
+  padding: 12px;
+}
+
+.notif-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #eef2f6;
+  font-size: 12px;
+}
+
+.notif-head button {
+  border: 0;
+  background: transparent;
+  color: #3a67a8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.notif-empty {
+  font-size: 12px;
+  color: #7c8ca1;
+  text-align: center;
+  margin: 12px 0;
+}
+
+.notif-list {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.notif-item {
+  text-align: left;
+  border: 1px solid #edf1f6;
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.notif-item.unread {
+  background: #f2f7ff;
+  border-color: #c8dcf7;
+}
+
+.notif-item strong {
+  display: block;
+  font-size: 11.5px;
+  color: #1c2f4a;
+}
+
+.notif-item span {
+  display: block;
+  font-size: 11px;
+  color: #63768f;
+  margin-top: 2px;
+}
+
+.study-lab-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.flashcard-btn {
+  border: 1px solid #dce5f2;
+  background: #f8fbff;
+  border-radius: 12px;
+  padding: 18px 16px;
+  text-align: left;
+  min-height: 110px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.flashcard-btn.flipped {
+  background: #eef9f2;
+  border-color: #b7e2c7;
+}
+
+.flashcard-btn small {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #637a9c;
+  font-weight: 700;
+}
+
+.flashcard-btn strong {
+  font-size: 13px;
+  line-height: 1.45;
+  color: #1b2f4b;
+}
+
+.leaderboard-me {
+  background: #f1f6ff;
+  border-color: #b9d1f3;
+}
+
+/* Flashcard mastery buttons & notifications timestamp */
+.notif-time {
+  display: block;
+  font-size: 9.5px;
+  color: #8b9bb0;
+  margin-top: 3px;
+}
+
+.flashcard-wrap {
+  display: grid;
+  gap: 7px;
+}
+
+.flashcard-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.review-active {
+  background: #fff4e5 !important;
+  border-color: #e6b873 !important;
+  color: #8f5610 !important;
+}
+
+/* Printable Resume Modal */
+.resume-modal {
+  padding: 20px;
+}
+
+.resume-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.resume-toolbar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.resume-sheet {
+  border: 1px solid #dfe6f0;
+  border-radius: 10px;
+  padding: 28px;
+  background: #fff;
+  color: #17243a;
+}
+
+.resume-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #19365e;
+}
+
+.resume-header h1 {
+  font: 800 24px Manrope, sans-serif;
+  margin: 0 0 4px;
+  color: #101d35;
+}
+
+.resume-headline {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3662a3;
+  margin: 0 0 5px;
+}
+
+.resume-contact {
+  font-size: 11px;
+  color: #63768f;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.resume-xp-box {
+  background: #edf3ff;
+  border: 1px solid #cfe0f5;
+  border-radius: 10px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #19365e;
+}
+
+.resume-xp-box strong {
+  font: 800 15px Manrope, sans-serif;
+}
+
+.resume-xp-box small {
+  font-size: 9px;
+}
+
+.resume-links {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 11px;
+}
+
+.resume-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #2f5b9e;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.resume-section {
+  margin-top: 18px;
+}
+
+.resume-section h2 {
+  font: 800 12px Manrope, sans-serif;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #19365e;
+  border-bottom: 1px solid #e4eaf3;
+  padding-bottom: 5px;
+  margin: 0 0 10px;
+}
+
+.resume-section p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #3c4f69;
+  margin: 0;
+}
+
+.resume-skill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.resume-skill-list span {
+  font-size: 10.5px;
+  font-weight: 600;
+  background: #f1f5fa;
+  color: #2d4669;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.resume-item {
+  margin-bottom: 10px;
+}
+
+.resume-item strong {
+  display: block;
+  font-size: 12.5px;
+  color: #1a2d48;
+}
+
+.resume-item-meta {
+  display: block;
+  font-size: 10.5px;
+  color: #6b7c93;
+  margin-bottom: 2px;
+}
+
+.resume-empty {
+  color: #7c8ca1 !important;
+  font-style: italic;
+}
+
+.resume-footer {
+  margin-top: 22px;
+  padding-top: 10px;
+  border-top: 1px solid #e6ebf2;
+  font-size: 10px;
+  color: #7d8da3;
+  text-align: center;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .resume-sheet,
+  .resume-sheet * {
+    visibility: visible;
+  }
+
+  .resume-modal-backdrop {
+    position: static;
+    background: none;
+    padding: 0;
+    backdrop-filter: none;
+  }
+
+  .resume-modal {
+    box-shadow: none;
+    max-height: none;
+    width: 100%;
+    padding: 0;
+  }
+
+  .resume-sheet {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: 0;
+    padding: 20px;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

@@ -405,12 +405,13 @@ export function ChallengesView({
 }) {
   const [filter, setFilter] = useState('All');
 
+  const isDoneStatus = (status) => status === 'completed' || status === 'approved';
   const completedCount = challenges.filter(
-    c => challengeProgress[c.id]?.status === 'completed'
+    c => isDoneStatus(challengeProgress[c.id]?.status)
   ).length;
   const earnedXp = challenges.reduce(
     (sum, c) =>
-      sum + (challengeProgress[c.id]?.status === 'completed' ? c.xp : 0),
+      sum + (isDoneStatus(challengeProgress[c.id]?.status) ? c.xp : 0),
     0
   );
 
@@ -503,8 +504,14 @@ export function ProgressView({
   challenges,
   enrolledIds,
   completedLessons,
+  bookmarkedLessons = [],
   challengeProgress,
+  leaderboard = [],
+  resume = null,
+  onSaveResume,
+  onOpenResumePreview,
   xp,
+  xpFromServer = false,
   streak,
   skillsCount,
   onOpenCourse,
@@ -512,6 +519,34 @@ export function ProgressView({
   onExportProgress,
   onNotify
 }) {
+  const [resumeDraft, setResumeDraft] = useState({
+    headline: resume?.headline || '',
+    target_role: resume?.target_role || '',
+    github_url: resume?.github_url || '',
+    linkedin_url: resume?.linkedin_url || '',
+    bio: resume?.bio || '',
+    portfolio_public: Boolean(resume?.portfolio_public)
+  });
+  const [savingResume, setSavingResume] = useState(false);
+
+  React.useEffect(() => {
+    if (resume) {
+      setResumeDraft({
+        headline: resume.headline || '',
+        target_role: resume.target_role || '',
+        github_url: resume.github_url || '',
+        linkedin_url: resume.linkedin_url || '',
+        bio: resume.bio || '',
+        portfolio_public: Boolean(resume.portfolio_public)
+      });
+    }
+  }, [resume]);
+
+  const savedBookmarkItems = courses.flatMap((c) =>
+    (c.lessons || [])
+      .filter((l) => bookmarkedLessons.includes(l.id))
+      .map((l) => ({ course: c, lesson: l }))
+  );
   const levelInfo = getLevelInfo(xp);
   const completedChallenges = challenges.filter(c => {
     const st = challengeProgress[c.id]?.status;
@@ -610,7 +645,7 @@ export function ProgressView({
           <div className="metric-icon violet"><Trophy size={18} /></div>
           <div className="metric-label">Total XP</div>
           <strong>{xp} XP</strong>
-          <span>Earned from real work</span>
+          <span>{xpFromServer ? 'Verified server ledger' : 'Earned from real work'}</span>
         </div>
       </div>
 
@@ -658,6 +693,33 @@ export function ProgressView({
           </div>
         </section>
       </div>
+
+      <section className="panel-card" style={{ marginTop: 18 }}>
+        <h3>Bookmarked lessons ({savedBookmarkItems.length})</h3>
+        {savedBookmarkItems.length === 0 ? (
+          <p className="panel-muted">
+            Bookmark any lesson inside a course to quickly revise it here on both Web and Mobile.
+          </p>
+        ) : (
+          <div className="evidence-list">
+            {savedBookmarkItems.map(({ course, lesson }) => (
+              <div className="evidence-item" key={lesson.id}>
+                <div>
+                  <strong>{lesson.title}</strong>
+                  <p>{course.title} · {lesson.duration}</p>
+                </div>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => onOpenCourse(course)}
+                >
+                  Open lesson
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="panel-card" style={{ marginTop: 18 }}>
         <h3>Submitted challenge evidence</h3>
@@ -792,6 +854,104 @@ export function ProgressView({
           })}
         </div>
       </section>
+
+      <div className="two-col-panels" style={{ marginTop: 18 }}>
+        <section className="panel-card">
+          <h3>Community Leaderboard</h3>
+          {leaderboard.length === 0 ? (
+            <p className="panel-muted">
+              Complete lessons or projects to appear on the verified XP leaderboard (run migration <code>008_ecosystem_completion.sql</code>).
+            </p>
+          ) : (
+            <div className="evidence-list">
+              {leaderboard.map((entry) => (
+                <div
+                  className={`evidence-item ${entry.is_me ? 'leaderboard-me' : ''}`}
+                  key={`${entry.rank}-${entry.display_name}`}
+                >
+                  <div>
+                    <strong>#{entry.rank} · {entry.display_name}{entry.is_me ? ' (You)' : ''}</strong>
+                  </div>
+                  <span className="pill-done">{entry.total_xp} XP</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <form
+          className="panel-card"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!onSaveResume) return;
+            setSavingResume(true);
+            await onSaveResume(resumeDraft);
+            setSavingResume(false);
+          }}
+        >
+          <h3>Career Profile & Resume Summary</h3>
+          <div className="form-group">
+            <label htmlFor="resume-headline">Headline</label>
+            <input
+              id="resume-headline"
+              value={resumeDraft.headline}
+              onChange={(e) => setResumeDraft((p) => ({ ...p, headline: e.target.value }))}
+              placeholder="e.g., Aspiring Python & AI Developer"
+            />
+          </div>
+          <div className="choice-grid-2" style={{ marginBottom: 12 }}>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="resume-role">Target role</label>
+              <input
+                id="resume-role"
+                value={resumeDraft.target_role}
+                onChange={(e) => setResumeDraft((p) => ({ ...p, target_role: e.target.value }))}
+                placeholder="e.g., Software Intern"
+              />
+            </div>
+            <div className="form-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="resume-github">GitHub URL</label>
+              <input
+                id="resume-github"
+                type="url"
+                value={resumeDraft.github_url}
+                onChange={(e) => setResumeDraft((p) => ({ ...p, github_url: e.target.value }))}
+                placeholder="https://github.com/you"
+              />
+            </div>
+          </div>
+          <div className="form-group">
+            <label htmlFor="resume-linkedin">LinkedIn URL</label>
+            <input
+              id="resume-linkedin"
+              type="url"
+              value={resumeDraft.linkedin_url}
+              onChange={(e) => setResumeDraft((p) => ({ ...p, linkedin_url: e.target.value }))}
+              placeholder="https://linkedin.com/in/you"
+            />
+          </div>
+          <div className="form-group">
+            <label htmlFor="resume-bio">Short bio</label>
+            <textarea
+              id="resume-bio"
+              rows={2}
+              value={resumeDraft.bio}
+              onChange={(e) => setResumeDraft((p) => ({ ...p, bio: e.target.value }))}
+              placeholder="Briefly highlight your projects and strengths..."
+            />
+          </div>
+          <div className="settings-actions">
+            <button type="submit" className="secondary-btn" disabled={savingResume}>
+              {savingResume ? 'Saving...' : 'Save career profile'}
+            </button>
+            {onOpenResumePreview && (
+              <button type="button" className="assessment-cta" onClick={onOpenResumePreview}>
+                <Download size={14} /> Preview & Print PDF
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

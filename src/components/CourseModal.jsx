@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
+  Bookmark,
   BookOpen,
   Bot,
   Check,
@@ -19,6 +20,8 @@ export default function CourseModal({
   course,
   completedLessons,
   offlineNotes = [],
+  bookmarkedLessons = [],
+  onToggleBookmark,
   onToggleOfflineNote,
   onAskAITutor,
   onToggleLesson,
@@ -37,6 +40,7 @@ export default function CourseModal({
   const lesson = course.lessons[lessonIndex];
   const isDone = completedLessons.includes(lesson.id);
   const isSavedOffline = offlineNotes.includes(lesson.id);
+  const isBookmarked = bookmarkedLessons.includes(lesson.id);
   const doneCount = course.lessons.filter(l =>
     completedLessons.includes(l.id)
   ).length;
@@ -187,6 +191,16 @@ export default function CourseModal({
             <p className="lesson-summary">{lesson.summary}</p>
 
             <div className="lesson-tools-row">
+              {onToggleBookmark && (
+                <button
+                  type="button"
+                  className={`secondary-btn ${isBookmarked ? 'bookmark-active' : ''}`}
+                  onClick={() => onToggleBookmark(course.id, lesson.id)}
+                >
+                  <Bookmark size={14} fill={isBookmarked ? 'currentColor' : 'none'} />
+                  {isBookmarked ? 'Bookmarked' : 'Bookmark'}
+                </button>
+              )}
               {onToggleOfflineNote && (
                 <button
                   type="button"

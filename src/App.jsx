@@ -4,6 +4,7 @@ import Auth from './components/Auth';
 import CourseModal from './components/CourseModal';
 import ChallengeModal from './components/ChallengeModal';
 import AssessmentQuizModal from './components/AssessmentQuizModal';
+import ResumePreviewModal from './components/ResumePreviewModal';
 import AITutorView from './components/AITutorView';
 import AdminView from './components/AdminView';
 import {
@@ -27,6 +28,17 @@ import {
 import { uploadAvatar } from './services/storageService';
 import { checkIsAdmin } from './services/adminService';
 import {
+  fetchBookmarks,
+  fetchLeaderboard,
+  fetchNotifications,
+  fetchResume,
+  fetchServerXpTotal,
+  markAllNotificationsRead,
+  markNotificationRead,
+  saveResume,
+  toggleBookmarkInDb
+} from './services/ecosystemService';
+import {
   AssessmentView,
   ChallengesView,
   CommunityView,
@@ -47,6 +59,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Award,
+  Bell,
   BookOpen,
   Bot,
   BrainCircuit,
@@ -137,6 +150,14 @@ function App() {
   const [activeQuiz, setActiveQuiz] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
+  const [bookmarkedLessons, setBookmarkedLessons] = useState([]);
+  const [serverXp, setServerXp] = useState(null);
+  const [leaderboard, setLeaderboard] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [resume, setResume] = useState(null);
+  const [showResumePreview, setShowResumePreview] = useState(false);
+
   const [workspace, setWorkspace] = useState(defaultWorkspaceState);
   const [query, setQuery] = useState('');
   const [showAssessment, setShowAssessment] = useState(false);
@@ -145,6 +166,7 @@ function App() {
   const [activeChallenge, setActiveChallenge] = useState(null);
   const [showAllCourses, setShowAllCourses] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [tutorContext, setTutorContext] = useState(null);
   const [toast, setToast] = useState('');
@@ -221,6 +243,11 @@ function App() {
     fetchActiveLearningPath(user.id).then(setActiveLearningPath);
     fetchAssessmentHistory(user.id).then(setAssessmentHistory);
     checkIsAdmin(user.id).then(setIsAdmin);
+    fetchBookmarks(user.id).then(setBookmarkedLessons);
+    fetchServerXpTotal(user.id).then(setServerXp);
+    fetchLeaderboard(10).then(setLeaderboard);
+    fetchNotifications(user.id).then(setNotifications);
+    fetchResume(user.id).then(setResume);
 
     fetchChatHistoryFromDb(user.id).then((msgs) => {
       if (msgs.length > 0) {
@@ -270,6 +297,7 @@ function App() {
         setActiveChallenge(null);
         setActiveQuiz(null);
         setProfileMenuOpen(false);
+        setNotifOpen(false);
         setMobileNav(false);
       }
     };
@@ -329,8 +357,7 @@ function App() {
     .map((word) => word[0].toUpperCase())
     .join('');
 
-  // Derived metrics
-  const totalXp = useMemo(() => {
+  const clientCalculatedXp = useMemo(() => {
     const lessonXp = courses.reduce((sum, c) => {
       const count = c.lessons.filter((l) =>
         workspace.completedLessons.includes(l.id)
@@ -338,15 +365,16 @@ function App() {
       return sum + count * c.xpPerLesson;
     }, 0);
     const challengeXp = challenges.reduce((sum, c) => {
-      return (
-        sum +
-        (workspace.challengeProgress[c.id]?.status === 'completed' ? c.xp : 0)
-      );
+      const st = workspace.challengeProgress[c.id]?.status;
+      return sum + (st === 'completed' || st === 'approved' ? c.xp : 0);
     }, 0);
     const assessmentXp = workspace.assessment ? 30 : 0;
     const diagnosticXp = assessmentHistory.length > 0 ? 40 : 0;
     return lessonXp + challengeXp + assessmentXp + diagnosticXp;
   }, [courses, challenges, workspace.completedLessons, workspace.challengeProgress, workspace.assessment, assessmentHistory.length]);
+
+  const totalXp = serverXp !== null && serverXp > 0 ? serverXp : clientCalculatedXp;
+  const unreadNotifCount = notifications.filter((n) => !n.read_at).length;
 
   const completedChallengesCount = useMemo(
     () =>
@@ -410,6 +438,37 @@ function App() {
     }));
     syncEnrollmentToDb(user?.id, course.id);
     setActiveCourse(course);
+  };
+
+  const handleToggleBookmark = async (courseId, lessonId) => {
+    const isCurrently = bookmarkedLessons.includes(lessonId);
+    const next = !isCurrently;
+    setBookmarkedLessons((prev) =>
+      next ? [...prev, lessonId] : prev.filter((id) => id !== lessonId)
+    );
+    await toggleBookmarkInDb(user?.id, courseId, lessonId, next);
+    notify(next ? 'Lesson bookmarked.' : 'Bookmark removed.');
+  };
+
+  const handleSaveResume = async (draft) => {
+    const res = await saveResume(user?.id, draft);
+    setResume(draft);
+    notify(res.synced ? 'Career profile saved to Supabase.' : 'Career profile saved locally (run migration 008).');
+  };
+
+  const handleMarkNotifRead = async (notifId) => {
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.id === notifId ? { ...n, read_at: new Date().toISOString() } : n
+      )
+    );
+    await markNotificationRead(user?.id, notifId);
+  };
+
+  const handleMarkAllNotifRead = async () => {
+    const now = new Date().toISOString();
+    setNotifications((prev) => prev.map((n) => ({ ...n, read_at: n.read_at || now })));
+    await markAllNotificationsRead(user?.id);
   };
 
   const handleToggleOfflineNote = (lessonId) => {
@@ -916,8 +975,11 @@ function App() {
           </button>
 
           <div className="breadcrumb">
-            {t.nav.Overview === 'Overview' ? 'Learning space' : t.learningSpace}{' '}
-            <span>/</span> <strong>{t.nav[active] || active}</strong>
+            <span className="breadcrumb-prefix">
+              {t.nav.Overview === 'Overview' ? 'Learning space' : t.learningSpace}{' '}
+              <span>/</span>{' '}
+            </span>
+            <strong>{t.nav[active] || active}</strong>
           </div>
 
           <div className="top-actions">
@@ -945,6 +1007,16 @@ function App() {
             </label>
 
             <button
+              type="button"
+              className="mobile-search-toggle icon-button"
+              onClick={() => setMobileSearchOpen((v) => !v)}
+              aria-label="Toggle search"
+              aria-expanded={mobileSearchOpen}
+            >
+              {mobileSearchOpen ? <X size={18} /> : <Search size={18} />}
+            </button>
+
+            <button
               className="language-button"
               onClick={toggleLanguage}
               title="Toggle English / Hindi"
@@ -953,6 +1025,60 @@ function App() {
               <span>{workspace.language}</span>
               <ChevronDown size={13} />
             </button>
+
+            <div className="notif-wrap">
+              <button
+                type="button"
+                className="notif-btn icon-button"
+                onClick={() => setNotifOpen((v) => !v)}
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
+              >
+                <Bell size={17} />
+                {unreadNotifCount > 0 && (
+                  <span className="notif-badge">{unreadNotifCount}</span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="notif-popover" role="menu">
+                  <div className="notif-head">
+                    <strong>Notifications</strong>
+                    {unreadNotifCount > 0 && (
+                      <button type="button" onClick={handleMarkAllNotifRead}>
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="notif-empty">You are all caught up.</p>
+                  ) : (
+                    <div className="notif-list">
+                      {notifications.slice(0, 8).map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          className={`notif-item ${n.read_at ? '' : 'unread'}`}
+                          onClick={() => handleMarkNotifRead(n.id)}
+                        >
+                          <strong>{n.title}</strong>
+                          <span>{n.body}</span>
+                          {n.created_at && (
+                            <small className="notif-time">
+                              {new Date(n.created_at).toLocaleString([], {
+                                month: 'short',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit'
+                              })}
+                            </small>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             <button
               className="avatar top-avatar"
@@ -979,6 +1105,29 @@ function App() {
             </button>
           </div>
         </header>
+
+        {mobileSearchOpen && (
+          <div className="mobile-search-bar">
+            <Search size={16} />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t.searchPlaceholder}
+              aria-label="Search skills, courses, and challenges"
+              autoFocus
+            />
+            {query && (
+              <button
+                type="button"
+                className="search-clear"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+        )}
 
         {active === 'Overview' && (
           <div className="content view-fade">
@@ -1338,8 +1487,14 @@ function App() {
             challenges={challenges}
             enrolledIds={workspace.enrolledIds}
             completedLessons={workspace.completedLessons}
+            bookmarkedLessons={bookmarkedLessons}
             challengeProgress={workspace.challengeProgress}
+            leaderboard={leaderboard}
+            resume={resume}
+            onSaveResume={handleSaveResume}
+            onOpenResumePreview={() => setShowResumePreview(true)}
             xp={totalXp}
+            xpFromServer={serverXp !== null && serverXp > 0}
             streak={streak}
             skillsCount={skillsCount}
             onOpenCourse={openCourse}
@@ -1404,7 +1559,17 @@ function App() {
         )}
 
         {active === 'Admin Review' && isAdmin && (
-          <AdminView challenges={challenges} onNotify={notify} />
+          <AdminView
+            courses={courses}
+            challenges={challenges}
+            onCoursesChanged={() => {
+              fetchPublishedCatalog().then(({ courses: dbCourses, challenges: dbChallenges }) => {
+                setCourses(dbCourses);
+                setChallenges(dbChallenges);
+              });
+            }}
+            onNotify={notify}
+          />
         )}
       </main>
 
@@ -1574,6 +1739,8 @@ function App() {
           course={activeCourse}
           completedLessons={workspace.completedLessons}
           offlineNotes={workspace.offlineNotes || []}
+          bookmarkedLessons={bookmarkedLessons}
+          onToggleBookmark={handleToggleBookmark}
           onToggleOfflineNote={handleToggleOfflineNote}
           onAskAITutor={handleAskAITutorFromLesson}
           onToggleLesson={handleToggleLesson}
@@ -1605,6 +1772,51 @@ function App() {
           onClose={() => setActiveQuiz(null)}
         />
       )}
+
+      {/* Printable Resume Preview Modal */}
+      {showResumePreview && (
+        <ResumePreviewModal
+          displayName={displayName}
+          email={user?.email}
+          educationLevel={educationLevel}
+          resume={resume}
+          courses={courses}
+          challenges={challenges}
+          completedLessons={workspace.completedLessons}
+          challengeProgress={workspace.challengeProgress}
+          xp={totalXp}
+          onClose={() => setShowResumePreview(false)}
+        />
+      )}
+
+      {/* Mobile Bottom Navigation Bar (shown on <= 767px) */}
+      <nav className="mobile-bottom-nav" aria-label="Mobile quick navigation">
+        {[
+          { name: 'Overview', label: t.nav.Overview, icon: LayoutDashboard },
+          { name: 'Explore learning', label: t.workspace?.exploreShort || (workspace.language === 'HI' ? 'खोजें' : 'Explore'), icon: Compass },
+          { name: 'AI Tutor', label: t.nav['AI Tutor'], icon: Bot },
+          { name: 'My progress', label: workspace.language === 'HI' ? 'प्रगति' : 'Progress', icon: Activity }
+        ].map(({ name, label, icon: Icon }) => (
+          <button
+            key={name}
+            type="button"
+            className={`mobile-bottom-item ${active === name ? 'active' : ''}`}
+            onClick={() => chooseNav(name)}
+          >
+            <Icon size={19} />
+            <span>{label}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`mobile-bottom-item ${mobileNav ? 'active' : ''}`}
+          onClick={() => setMobileNav(true)}
+          aria-label="Open full menu"
+        >
+          <Menu size={19} />
+          <span>{workspace.language === 'HI' ? 'मेनू' : 'Menu'}</span>
+        </button>
+      </nav>
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">
